@@ -95,6 +95,7 @@ def main():
         "Nacar.exe": (binary / "nacar.exe").read_bytes(),
         "puente.exe": (binary / "puente.exe").read_bytes(),
         "README.txt": (ROOT / "docs/portable.txt").read_bytes(),
+        "PRIVACY.md": (ROOT / "docs/privacy.md").read_bytes(),
         "LICENSE": (ROOT / "LICENSE").read_bytes(),
         "THIRD_PARTY_NOTICES.txt": third_party(metadata["packages"]),
     }

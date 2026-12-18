@@ -1,5 +1,7 @@
 # Nácar para Windows
 
+[Política de firma](signing.md) · [Privacidad](privacy.md) · [Distribución en Windows](distribution.md)
+
 [Descargar la última versión](https://github.com/roberthgnz/nacar/releases/latest) · [Guía técnica](design.md) · [Informar de una vulnerabilidad en privado](https://github.com/roberthgnz/nacar/security/advisories/new)
 
 Esta primera versión pública para Windows x64 se distribuye sin firma de código y sin auditoría de seguridad independiente. Empieza con datos ficticios. Conserva una copia independiente y comprueba la restauración antes de usarla con información importante.

@@ -15,7 +15,7 @@ blocked = re.compile(
     r"(^|/)(?:target|node_modules|dist|Vista|testbed)/|"
     r"(^|/)(?:firebase\.local\.json|firebase-public\.json|\.firebaserc|"
     r"preferences\.json|nacar\.host\.json|\.env[^/]*)$|"
-    r"\.(?:nacar|csv|kdbx|exe|dll|zip|pem|pfx|p12|key|dmp|har|log)$",
+    r"\.(?:nacar|csv|kdbx|exe|dll|zip|msix|msixbundle|cer|pem|pfx|p12|key|snk|p7b|msixupload|appx|dmp|har|log)$",
     re.I,
 )
 private = re.compile(

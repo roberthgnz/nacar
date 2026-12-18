@@ -3,7 +3,7 @@ https://github.com/roberthgnz/nacar
 
 ESPAÑOL
 
-Esta es la primera versión pública. No tiene firma de código ni auditoría de seguridad independiente. Empieza con datos ficticios. Guarda otra copia de tus contraseñas y comprueba la restauración antes de confiarle datos importantes.
+Comprueba las firmas según las notas de publicación. La aplicación carece de auditoría independiente. Empieza con datos ficticios. Guarda otra copia de tus contraseñas y comprueba la restauración antes de confiarle datos importantes.
 
 1. Comprueba el SHA-256 del ZIP con SHA256SUMS.txt. Extrae toda la carpeta en una ubicación local de tu usuario. Abre Nacar.exe. Necesita Microsoft Edge WebView2 Runtime.
 2. Crea una frase maestra única de al menos 14 caracteres. No hay recuperación si la olvidas. La bóveda está en %LOCALAPPDATA%\Nacar\boveda.nacar. Mover el programa no mueve los datos.
@@ -13,7 +13,7 @@ Esta es la primera versión pública. No tiene firma de código ni auditoría de
 
 ENGLISH
 
-First public release. The binaries are unsigned and the app has not had an independent security audit. Start with sample data. Keep an independent backup and test recovery before relying on this build.
+Check signature status on the release page. The app has not had an independent security audit. Start with sample data. Keep an independent backup and test recovery before relying on this build.
 
 1. Compare the ZIP's SHA-256 hash with SHA256SUMS.txt. Extract the entire folder to a user-writable location and run Nacar.exe. Microsoft Edge WebView2 Runtime is required.
 2. Choose English with the globe button. Create a unique master passphrase of at least 14 characters. It cannot be reset. Data lives in %LOCALAPPDATA%\Nacar\boveda.nacar and stays there if you move the app.
