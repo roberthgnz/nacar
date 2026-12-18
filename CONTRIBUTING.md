@@ -4,7 +4,7 @@ English and Spanish are welcome. Use issues for reproducible bugs and design pro
 
 ## Development
 
-Use Windows x64, stable Rust MSVC with rustfmt and Clippy, Visual Studio C++ Build Tools, a Windows SDK and Microsoft Edge WebView2 Runtime. Python 3.11+ is needed for packaging and source checks. Use a disposable Windows profile or VM for testing. A development build can access the same vault path and browser registration as an installed copy.
+Use Windows x64, stable Rust MSVC with rustfmt and Clippy, Visual Studio C++ Build Tools, a Windows SDK and Microsoft Edge WebView2 Runtime. Python 3.11+ is needed for packaging and source checks. Use Node.js 24 for extension tests. Use a disposable Windows profile or VM for testing. A development build can access the same vault path and browser registration as an installed copy.
 
 ```powershell
 cargo fmt --check
@@ -12,6 +12,7 @@ cargo clippy --locked --release --all-targets -- -D warnings
 cargo test --release --locked
 cargo build --release --locked
 python scripts/check_source.py
+node --test tests/form-policy.test.cjs
 ```
 
 The optional [Google build](docs/google.md) uses a separate Cargo feature. Never commit your local web settings or generated bundle. Keep Rust and npm lockfiles current when changing dependencies.
@@ -32,5 +33,5 @@ By submitting contributions you agree to license them under the project's GPL-3.
 1. Update Cargo.toml, Cargo.lock, extension/manifest.json, the in-app version and changelog together. Review new dependencies and licenses.
 2. Run `python scripts/check_source.py` and `python scripts/release.py` from a clean checkout. The latter runs formatting, lint, tests and a local-only release build, remaps developer paths and assembles an explicit file list in `dist/`.
 3. Extract the ZIP and use a disposable profile to test creation, lock, unlock, edit, encrypted backup, restore, quick access and extension approval. Review the license notices and confirm the default binary contains no provider configuration.
-4. Tag the exact tested commit. Upload the ZIP and `SHA256SUMS.txt` together. Document any unsigned binaries and known limitations.
+4. Tag the exact tested commit. Download the tagged Windows workflow artifact, verify its attestation and test it before uploading its unchanged ZIP and `SHA256SUMS.txt` together. Document any unsigned binaries and known limitations.
 5. Download the published artifacts independently, verify the hash and confirm that the tag resolves to the intended commit.

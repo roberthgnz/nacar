@@ -206,11 +206,37 @@ function failure(e) {
     el.scrollIntoView({ block: "nearest" });
   } else toast(e.message);
 }
+// A reveal must never prolong an earlier one. Blur and tab switches
+// also hide a revealed master password, even before the vault is open.
+let peekTimer;
+function maskInputs() {
+  clearTimeout(peekTimer);
+  document.querySelectorAll("input[data-revealed]").forEach((input) => {
+    input.type = "password";
+    delete input.dataset.revealed;
+    const button = input.nextElementSibling;
+    if (button?.dataset.a === "peek") button.innerHTML = I("eye");
+  });
+}
+function maskDetail() {
+  clearTimeout(hideTimer);
+  document.querySelectorAll(".detail [data-shown]").forEach((el) => {
+    el.textContent = "••••••••••••";
+    delete el.dataset.shown;
+    const button = el.closest(".part")?.querySelector('[data-a="reveal"]');
+    if (button) button.innerHTML = I("eye");
+  });
+}
+window.addEventListener("blur", () => {
+  maskInputs();
+  maskDetail();
+});
 let dirty = false;
 dialog.addEventListener("input", (e) => {
   if (mode === "editor" && e.target.matches("[name]")) dirty = true;
 });
 function clearModal() {
+  maskInputs();
   dirty = false;
   dialog.close();
   dialog.removeAttribute("data-palette");
@@ -254,6 +280,8 @@ function close() {
   else $(".auth input")?.focus();
 }
 function modal(name, title, content) {
+  maskInputs();
+  maskDetail();
   dirty = false;
   mode = name;
   dialog.dataset.kind = name;
@@ -524,7 +552,7 @@ const normalize = (s) =>
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "");
 const account = (x, ask = false) =>
-  `<button class="${ask ? "account" : "entry" + (x.id === selected ? " selected" : "")}" data-a="${ask ? "fill" : "select"}" data-id="${x.id}">${avatar(x)}<div><b>${esc(x.title)}</b><small>${esc(x.user || x.urls.split("\n")[0] || types()[x.kind])}</small></div>${ask ? I("arrow") : x.favorite ? ' <span class="gold">' + I("star") + "</span>" : ""}</button>`;
+  `<button class="${ask ? "account" : "entry" + (x.id === selected ? " selected" : "")}" data-a="${ask ? "fill" : "select"}" data-id="${esc(x.id)}">${avatar(x)}<div><b>${esc(x.title)}</b><small>${esc(x.user || x.urls.split("\n")[0] || types()[x.kind])}</small></div>${ask ? I("arrow") : x.favorite ? ' <span class="gold">' + I("star") + "</span>" : ""}</button>`;
 
 let widths = [25, 24, 20, 16, 15];
 let sortCol = "title",
@@ -587,7 +615,7 @@ function table(items) {
    .map(
      (
        x,
-     ) => `<tr class="entry ${x.id === selected ? "selected" : ""}" data-a="select" data-id="${x.id}" aria-selected="${x.id === selected}">
+     ) => `<tr class="entry ${x.id === selected ? "selected" : ""}" data-a="select" data-id="${esc(x.id)}" aria-selected="${x.id === selected}">
  <td><div class="row">${avatar(x)}<span class="cut" title="${esc(x.title)}">${esc(x.title)}</span>${x.favorite ? '<span class="gold">' + I("star") + "</span>" : ""}${x.weak || x.reuse ? `<span class="alert" title="${tr("Revisar seguridad")}">!</span>` : ""}</div></td>
  ${td(x.user)}${td(
    (x.urls || "")
@@ -768,7 +796,7 @@ function editor(kind, x = {}) {
         }[kind]
       : title[kind],
     `<form id="save" autocomplete="off">
- <input type="hidden" name="kind" value="${kind}"><input type="hidden" name="id" value="${x.id || ""}">
+ <input type="hidden" name="kind" value="${esc(kind)}"><input type="hidden" name="id" value="${esc(x.id || "")}">
  ${tabs}<div class="editorBody">
  <section class="editTab">
  ${input("title", tr("Nombre"), login ? tr("Ej. Facebook") : card ? tr("Ej. Tarjeta personal") : tr("Título de la nota"), x.title, false, true)}
@@ -782,6 +810,7 @@ function editor(kind, x = {}) {
   );
 }
 function showTab(n) {
+  maskInputs();
   dialog.querySelectorAll(".editTab").forEach((el, i) => (el.hidden = i !== n));
   dialog
     .querySelectorAll(".tabs button")
@@ -828,7 +857,7 @@ function settings() {
     tr("Ajustes"),
     `<div class="stack"><div class="panel">${appearanceRows()}${db.googleEmail ? `<div class="part"><small>${tr("Cuenta de Google")}</small><span class="cut">${esc(db.googleEmail)}</span></div>` : ""}<div class="spread part"><div><b>${tr("Bloqueo automático")}</b><p>${tr("Sin actividad en Nácar")}</p></div><select id="minutes" aria-label="${tr("Minutos")}">${[1, 2, 5, 10, 15, 30].map((n) => `<option value="${n}" ${n === db.minutes ? "selected" : ""}>${n} min</option>`).join("")}</select></div><div class="spread part"><b>${tr("Portapapeles")}</b><small>${tr("Borrado en 25 s")}</small></div></div>
  ${!googleEnabled ? "" : btn("account", db.googleEmail ? tr("Desvincular Google") : tr("Vincular Google"), "shield")}${btn("rotate", tr("Cambiar clave maestra"), "key")}${btn("backup", tr("Guardar copia cifrada"), "download")}${btn("import", tr("Importar desde CSV"), "up")}${btn("folder", tr("Abrir carpeta de datos"), "folder")}
- <p>${tr("La bóveda se guarda en este equipo. Conserva una copia cifrada fuera del PC. Puedes restaurarla desde la pantalla de bloqueo.")}</p><small>Nácar 1.2 · Windows x64</small></div>`,
+ <p>${tr("La bóveda se guarda en este equipo. Conserva una copia cifrada fuera del PC. Puedes restaurarla desde la pantalla de bloqueo.")}</p><small>Nácar 1.2.1 · Windows x64</small></div>`,
   );
   $("#minutes").onchange = async (e) => {
     try {
@@ -938,8 +967,14 @@ async function act(b) {
       break;
     case "peek": {
       let f = b.previousElementSibling;
-      f.type = f.type === "password" ? "text" : "password";
-      b.innerHTML = I(f.type === "password" ? "eye" : "hide");
+      const reveal = f.type === "password";
+      maskInputs();
+      if (reveal) {
+        f.type = "text";
+        f.dataset.revealed = "1";
+        b.innerHTML = I("hide");
+        peekTimer = setTimeout(maskInputs, 20000);
+      }
       break;
     }
     case "restore":
@@ -1015,13 +1050,12 @@ async function act(b) {
       }
       const v = await call("secret", { id, field, index: +index });
       if (!el.isConnected) return;
+      maskDetail();
       el.dataset.shown = "1";
       el.textContent = v;
       b.innerHTML = I("hide");
       clearTimeout(hideTimer);
-      hideTimer = setTimeout(() => {
-        if (db) detail();
-      }, 20000);
+      hideTimer = setTimeout(maskDetail, 20000);
       break;
     }
     case "open":

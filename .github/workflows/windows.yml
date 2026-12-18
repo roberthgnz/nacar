@@ -32,13 +32,28 @@ jobs:
       - name: Check extension and embedded scripts
         run: |
           node --check ui/app.js
+          if ($LASTEXITCODE) { exit 1 }
           node --check extension/field.js
+          if ($LASTEXITCODE) { exit 1 }
+          node --test tests/form-policy.test.cjs
+          if ($LASTEXITCODE) { exit 1 }
           node --check extension/worker.js
+          if ($LASTEXITCODE) { exit 1 }
           python scripts/check_source.py
       - name: Test and package the local edition
         run: python scripts/release.py
         env:
           RUSTUP_TOOLCHAIN: stable
+      - name: Preserve the tested local edition for tagged releases
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: windows-portable
+          path: |
+            dist/Nacar-*-windows-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 7
       - name: Bundle optional Google auth with sample settings
         working-directory: google-ui
         run: |
@@ -54,3 +69,25 @@ jobs:
           cargo clippy --locked --release --all-targets --features google -- -D warnings
           if ($LASTEXITCODE) { exit 1 }
           cargo test --locked --release --features google
+
+  provenance:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-portable
+          path: dist
+      - name: Verify the build digest
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: dist/Nacar-*-windows-x64.zip
+          create-storage-record: false

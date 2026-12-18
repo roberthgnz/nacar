@@ -17,12 +17,14 @@ A local password manager for Windows x64, written in Rust. Keep logins, private 
 4. Save an encrypted backup from **Settings**. Test restoration with sample data before importing real entries. Restoring replaces the current vault and archives its previous encrypted file.
 5. For browser autofill, follow the [extension guide](docs/browser.md). The desktop vault works without the extension.
 
-For v1.2.0, use PowerShell in your download folder to check the file.
+For v1.2.1, use PowerShell in your download folder to check the file.
 
 ```powershell
-Get-FileHash .\Nacar-v1.2.0-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Nacar-v1.2.1-windows-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
+
+Verify the GitHub build attestation using a recent GitHub CLI with `gh attestation verify Nacar-v1.2.1-windows-x64.zip --repo roberthgnz/nacar`. This verifies the GitHub workflow origin. Windows Authenticode signing is separate.
 
 The checksum compares file contents. Both files come from GitHub and neither is digitally signed.
 

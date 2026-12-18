@@ -102,7 +102,7 @@ def main():
     manifest = json.loads((extension / "manifest.json").read_text("utf-8"))
     if manifest["version"] != version:
         raise ValueError("Update extension version to match Cargo.toml")
-    for item in ["manifest.json", "field.js", "worker.js", "16.png", "32.png",
+    for item in ["manifest.json", "form-policy.js", "field.js", "worker.js", "16.png", "32.png",
                  "48.png", "128.png", "_locales/en/messages.json", "_locales/es/messages.json"]:
         files[f"extension/{item}"] = (extension / item).read_bytes()
     for name, data in files.items():

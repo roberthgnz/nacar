@@ -56,13 +56,14 @@ pub fn require(owner: Option<&Identity>, user: Option<&Identity>) -> Res<()> {
         } else {
             DISABLED
         })?;
-        // Older files lack a project ID. Require the original verified email as well.
-        if owner.uid != user.uid
-            || match &owner.project {
-                Some(p) => user.project.as_ref() != Some(p),
-                None => !owner.email.eq_ignore_ascii_case(&user.email),
-            }
-        {
+        // A UID is scoped to one project. Legacy files must be unlinked
+        // using the original application before migrating.
+        if owner.project.as_deref().is_none_or(str::is_empty) {
+            return Err(
+                "Desvincula esta bóveda heredada con la aplicación original antes de migrar.",
+            );
+        }
+        if owner.uid != user.uid || owner.project != user.project {
             return Err("Esta cuenta de Google no corresponde a la bóveda. Cambia de cuenta.");
         }
     }
@@ -88,6 +89,11 @@ mod tests {
         assert!(require(Some(&owner), Some(&other)).is_err());
         assert!(require(Some(&owner), Some(&owner)).is_ok());
         assert!(require(None, None).is_ok());
+        let legacy = Identity {
+            project: None,
+            ..owner.clone()
+        };
+        assert!(require(Some(&legacy), Some(&owner)).is_err());
         let foreign = Identity {
             project: Some("other-project".into()),
             ..owner.clone()

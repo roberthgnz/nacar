@@ -13,13 +13,15 @@ Esta primera versión pública para Windows x64 se distribuye sin firma de códi
 5. Abre **Ajustes → Guardar copia cifrada**. Guárdala en otro dispositivo. Para restaurar, bloquea con **Ctrl+L** y elige **Restaurar una copia**. La aplicación valida la copia antes de sustituir la bóveda y archiva el fichero anterior. No se fusionan los datos.
 
 ```powershell
-Get-FileHash .\Nacar-v1.2.0-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Nacar-v1.2.1-windows-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
 El ZIP contiene el programa. Tu bóveda queda en `%LOCALAPPDATA%\Nacar\boveda.nacar`. El idioma y el tema quedan en `preferences.json`. Las copias anteriores conservan la clave maestra con la que se crearon.
 
 ## Autocompletar
+
+Usa una instalación estándar y firmada de Chrome, Edge o Brave. La extensión exige POST explícito en formularios y comprueba el destino de sus controles de envío. Los campos gestionados por JavaScript sin formulario se evalúan por separado.
 
 Abre **Navegador**, activa el conector de Windows y carga la carpeta `extension` desde el administrador de extensiones de Chrome, Edge o Brave en modo desarrollador. Recarga la página HTTPS. Selecciona Nácar junto al campo de contraseña. Verifica el origen en la ventana del gestor y confirma la cuenta. La extensión tiene acceso a páginas HTTPS. Desactiva el conector antes de retirar o mover el programa.
 

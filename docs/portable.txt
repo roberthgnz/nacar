@@ -1,4 +1,4 @@
-NÁCAR 1.2.0   /   Windows x64   /   Local edition
+NÁCAR 1.2.1   /   Windows x64   /   Local edition
 https://github.com/roberthgnz/nacar
 
 ESPAÑOL

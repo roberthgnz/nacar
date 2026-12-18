@@ -8,6 +8,57 @@ use std::{
 use windows_sys::Win32::System::{Console::*, Pipes::*};
 use zeroize::Zeroizing;
 
+fn signed_image(path: &std::path::Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Security::WinTrust::*;
+    let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut file = WINTRUST_FILE_INFO {
+        cbStruct: size_of::<WINTRUST_FILE_INFO>() as u32,
+        pcwszFilePath: path.as_ptr(),
+        ..Default::default()
+    };
+    let mut policy = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    let mut data = WINTRUST_DATA {
+        cbStruct: size_of::<WINTRUST_DATA>() as u32,
+        dwUIChoice: WTD_UI_NONE,
+        dwUnionChoice: WTD_CHOICE_FILE,
+        Anonymous: WINTRUST_DATA_0 { pFile: &mut file },
+        dwProvFlags: WTD_CACHE_ONLY_URL_RETRIEVAL,
+        dwStateAction: WTD_STATEACTION_VERIFY,
+        ..Default::default()
+    };
+    // Path and both backing structures live through VERIFY and CLOSE.
+    unsafe {
+        let result = WinVerifyTrust(std::ptr::null_mut(), &mut policy, (&raw mut data).cast());
+        data.dwStateAction = WTD_STATEACTION_CLOSE;
+        WinVerifyTrust(std::ptr::null_mut(), &mut policy, (&raw mut data).cast());
+        result == 0
+    }
+}
+
+fn installed_browser(path: &std::path::Path) -> bool {
+    const BROWSERS: [&str; 3] = [
+        r"Google\Chrome\Application\chrome.exe",
+        r"Microsoft\Edge\Application\msedge.exe",
+        r"BraveSoftware\Brave-Browser\Application\brave.exe",
+    ];
+    let Ok(actual) = path.canonicalize() else {
+        return false;
+    };
+    let expected = ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(std::path::PathBuf::from)
+        .any(|base| {
+            BROWSERS.iter().any(|name| {
+                base.join(name)
+                    .canonicalize()
+                    .is_ok_and(|candidate| candidate == actual)
+            })
+        });
+    expected && signed_image(&actual)
+}
+
 fn browser() -> bool {
     // Require the real pair of anonymous Chromium pipes, even if a command-line origin is forged.
     unsafe {
@@ -18,9 +69,7 @@ fn browser() -> bool {
         {
             return false;
         }
-        image(a)
-            .and_then(|p| p.file_name().map(|n| n.to_ascii_lowercase()))
-            .is_some_and(|p| p == "chrome.exe" || p == "msedge.exe" || p == "brave.exe")
+        image(a).is_some_and(|p| installed_browser(&p))
     }
 }
 fn recv(mut r: impl Read, limit: usize) -> io::Result<Zeroizing<Vec<u8>>> {
@@ -79,4 +128,20 @@ fn run() -> io::Result<()> {
 use windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 fn main() {
     let _ = run();
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn refuses_unrelated_executable() {
+        let own = std::env::current_exe().unwrap();
+        assert!(!super::installed_browser(&own));
+    }
+    #[test]
+    #[ignore = "Optional check on a machine with signed Google Chrome installed"]
+    fn accepts_installed_chrome() {
+        let path = std::path::PathBuf::from(std::env::var_os("ProgramFiles").unwrap())
+            .join(r"Google\Chrome\Application\chrome.exe");
+        assert!(super::installed_browser(&path));
+    }
 }

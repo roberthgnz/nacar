@@ -336,5 +336,6 @@
   "URL sin autocompletar": "URL excluded from autofill",
   "Importadas": "Imported",
   "Esta bóveda necesita la versión con Google y el proyecto Firebase original.": "This vault requires a Google-enabled build with the original Firebase project.",
-  "Usa la clave maestra de una copia local sin vincular.": "Use the master password of an unlinked local backup."
+  "Usa la clave maestra de una copia local sin vincular.": "Use the master password of an unlinked local backup.",
+  "Desvincula esta bóveda heredada con la aplicación original antes de migrar.": "Unlink this legacy vault in the original app before migrating."
 }
