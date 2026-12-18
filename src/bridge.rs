@@ -119,19 +119,48 @@ fn keys() -> [String; 4] {
     ]
     .map(|x| format!(r"Software\{x}\NativeMessagingHosts\{HOST}"))
 }
+fn packaged() -> bool {
+    use windows_sys::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName;
+    let mut size = 0;
+    unsafe { GetCurrentPackageFullName(&mut size, std::ptr::null_mut()) == 122 && size > 0 }
+}
+fn host_file() -> std::path::PathBuf {
+    if packaged() {
+        std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
+            .join("Nacar")
+            .join("nacar.host.json")
+    } else {
+        app_dir().join("nacar.host.json")
+    }
+}
 pub fn enabled() -> bool {
-    let manifest = app_dir().join("nacar.host.json");
-    manifest.is_file()
-        && keys().iter().all(|k| {
-            RegKey::predef(HKEY_CURRENT_USER)
-                .open_subkey(k)
-                .and_then(|key| key.get_value::<String, _>(""))
-                .is_ok_and(|p| std::path::Path::new(&p) == manifest)
-        })
+    let manifest = host_file();
+    // Updates move packaged executables. Require an explicit reconnect when the
+    // old host path is stale instead of reporting a broken connection as active.
+    if !manifest.is_file() {
+        return false;
+    }
+    if packaged() {
+        use std::{fs::File, io::Read};
+        let mut bytes = Vec::new();
+        if File::open(&manifest)
+            .and_then(|f| f.take(16385).read_to_end(&mut bytes))
+            .is_err()
+            || !current_host(&bytes, &app_dir())
+        {
+            return false;
+        }
+    }
+    keys().iter().all(|k| {
+        RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(k)
+            .and_then(|key| key.get_value::<String, _>(""))
+            .is_ok_and(|p| std::path::Path::new(&p) == manifest)
+    })
 }
 pub fn register(on: bool) -> Res<()> {
     let dir = app_dir();
-    let manifest = dir.join("nacar.host.json");
+    let manifest = host_file();
     let hk = RegKey::predef(HKEY_CURRENT_USER);
     let err = "No se pudo configurar la integración en Windows. Comprueba los permisos.";
     if !on {
@@ -158,4 +187,27 @@ pub fn register(on: bool) -> Res<()> {
             .map_err(|_| err)?;
     }
     Ok(())
+}
+
+fn current_host(bytes: &[u8], dir: &std::path::Path) -> bool {
+    bytes.len() <= 16384
+        && serde_json::from_slice::<Value>(bytes).is_ok_and(|body| {
+            body["path"].as_str().map(std::path::Path::new)
+                == Some(dir.join("puente.exe").as_path())
+                && body["name"] == HOST
+                && body["type"] == "stdio"
+                && body["allowed_origins"] == json!([ORIGIN])
+        })
+}
+
+#[test]
+fn packaged_connector_must_target_current_installation() {
+    let dir = std::path::Path::new("new");
+    let mut body = json!({"name": HOST, "path":dir.join("puente.exe"),"type":"stdio","allowed_origins":[ORIGIN]});
+    let data = body.to_string();
+    assert!(current_host(data.as_bytes(), dir));
+    assert!(!current_host(data.as_bytes(), std::path::Path::new("old")));
+    body["allowed_origins"] = json!(["*"]);
+    assert!(!current_host(body.to_string().as_bytes(), dir));
+    assert!(!current_host(&[b' '; 16385], dir));
 }

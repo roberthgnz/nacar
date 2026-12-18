@@ -4,6 +4,8 @@ A local password manager for Windows x64, written in Rust. Keep logins, private 
 
 **[Download for Windows](https://github.com/roberthgnz/nacar/releases/latest) · [Guía en español](docs/es.md) · [Security model](SECURITY.md) · [Contributing](CONTRIBUTING.md)**
 
+[Code signing policy](docs/signing.md) · [Privacy policy](docs/privacy.md) · [Windows packaging](docs/distribution.md)
+
 ![Nácar in dark mode with sample data, the folder tree, a sortable list and the selected login](docs/vault.png)
 
 > [!WARNING]

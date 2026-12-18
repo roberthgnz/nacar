@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true"/>
+  </parameters>
+  <zip-file>
+    <msix-file path="Nacar.msix">
+      <pe-file path="Nacar.exe" product-name="Nácar" product-version="${version}" file-version="${version}">
+        <authenticode-sign/>
+      </pe-file>
+      <pe-file path="puente.exe" product-name="Nácar" product-version="${version}" file-version="${version}">
+        <authenticode-sign/>
+      </pe-file>
+      <authenticode-sign/>
+    </msix-file>
+  </zip-file>
+</artifact-configuration>
