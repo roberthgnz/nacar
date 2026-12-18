@@ -1,5 +1,7 @@
 # Nácar para Windows
 
+[Política de firma](signing.md) · [Privacidad](privacy.md) · [Distribución en Windows](distribution.md)
+
 [Descargar la beta para Windows](https://github.com/roberthgnz/nacar/releases/tag/v2.0.0-beta.4) · [Versión estable](https://github.com/roberthgnz/nacar/releases/latest) · [Guía técnica](design.md) · [Informar de una vulnerabilidad en privado](https://github.com/roberthgnz/nacar/security/advisories/new)
 
 Esta guía corresponde a Nácar 2.0.0-beta.4. Consulta la [guía de Windows Hello, llaves USB y passkeys](acceso.md) antes de migrar. Guarda una copia cifrada en otro dispositivo. La primera passkey o el registro de una llave USB cambia el formato y la versión 1.2.1 ya no podrá abrir ese archivo.

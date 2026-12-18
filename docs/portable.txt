@@ -3,7 +3,7 @@ https://github.com/roberthgnz/nacar
 
 ESPAÑOL
 
-Esta beta carece de firma y de auditoría de seguridad independiente. Comparte la ruta de datos con otras versiones. Antes de probarla, guarda una copia cifrada desde tu aplicación actual y verifica que puedes restaurarla. Prueba con datos ficticios en un usuario de Windows separado.
+Comprueba las firmas según las notas de publicación. Esta beta carece de auditoría independiente. Comparte la ruta de datos con otras versiones. Antes de probarla, guarda una copia cifrada desde tu aplicación actual y verifica que puedes restaurarla. Prueba con datos ficticios en un usuario de Windows separado.
 
 En Ajustes → Acceso y passkeys, Windows Hello dura hasta 8 horas o hasta cerrar Nácar. Registrar una llave FIDO2 USB con PRF o guardar la primera passkey actualiza el archivo. Nácar 1.2.1 no podrá abrir el formato nuevo. En modo estricto necesitas la clave maestra y una de las dos llaves registradas. El proveedor de passkeys de sitios web requiere un MSIX firmado y de confianza. Consulta ACCESO.md.
 
@@ -16,7 +16,7 @@ En las opciones de la extensión puedes elegir Coexistencia (inicial), Nácar co
 
 ENGLISH
 
-This unsigned beta has not had an independent security audit. It uses the same vault path as other releases. Create an encrypted backup in your current app and verify recovery first. Try it with fictional data in a separate Windows profile.
+Check signature status on the release page. This beta has not had an independent security audit. It uses the same vault path as other releases. Create an encrypted backup in your current app and verify recovery first. Try it with fictional data in a separate Windows profile.
 
 In Settings → Access and passkeys, Windows Hello lasts up to eight hours or until exit. Enrolling a FIDO2 USB security key with PRF or saving the first passkey upgrades the vault. Version 1.2.1 cannot open the new format. Strict mode requires the master password and one of two enrolled keys. The website passkey provider needs a trusted, signed MSIX. See DESIGN.md.
 

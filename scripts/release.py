@@ -99,6 +99,7 @@ def main():
         "DESIGN.md": (ROOT / "docs/design.md").read_bytes(),
         "NAVEGADOR.md": (ROOT / "docs/es.md").read_bytes(),
         "BROWSER.md": (ROOT / "docs/browser.md").read_bytes(),
+        "PRIVACY.md": (ROOT / "docs/privacy.md").read_bytes(),
         "LICENSE": (ROOT / "LICENSE").read_bytes(),
         "THIRD_PARTY_NOTICES.txt": third_party(metadata["packages"]),
     }

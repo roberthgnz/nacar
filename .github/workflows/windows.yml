@@ -5,16 +5,26 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      store:
+        description: "Store operation for a protected release tag"
+        type: choice
+        options: ["off", "package", "update"]
+        default: "off"
 
 permissions:
   contents: read
 
 concurrency:
-  group: windows-${{ github.ref }}
-  cancel-in-progress: true
+  group: windows-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   verify:
+    outputs:
+      artifact: ${{ steps.unsigned.outputs.artifact-id }}
+      version: ${{ steps.tag.outputs.version }}
+      preview: ${{ steps.tag.outputs.preview }}
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -35,7 +45,7 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           node --check extension/field.js
           if ($LASTEXITCODE) { exit 1 }
-          node --test tests/form-policy.test.cjs
+          node --test tests/*.test.cjs
           if ($LASTEXITCODE) { exit 1 }
           node --check extension/worker.js
           if ($LASTEXITCODE) { exit 1 }
@@ -44,6 +54,47 @@ jobs:
         run: python scripts/release.py
         env:
           RUSTUP_TOOLCHAIN: stable
+      - name: Validate release version
+        id: tag
+        if: github.ref_type == 'tag'
+        run: python scripts/signed_release.py tag
+      - name: Validate distribution policy and MSIX layouts
+        shell: pwsh
+        run: |
+          python scripts/test_distribution.py
+          if ($LASTEXITCODE) { exit 1 }
+          ./scripts/msix.ps1
+          ./scripts/msix.ps1 -Channel store-test
+      - name: Package a reserved Store identity
+        if: github.event_name == 'workflow_dispatch' && inputs.store != 'off'
+        env:
+          STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+          STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+          STORE_DISPLAY_NAME: ${{ vars.STORE_DISPLAY_NAME }}
+          STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          if ($env:GITHUB_REF_TYPE -ne 'tag') { throw 'Choose a version tag' }
+          ./scripts/msix.ps1 -Channel store
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: github.event_name == 'workflow_dispatch' && inputs.store != 'off'
+        with:
+          name: partner-center
+          path: dist/store/*.msix
+          if-no-files-found: error
+          retention-days: 7
+      - name: Prepare unsigned input for deep signing
+        if: github.event_name == 'push' && github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true'
+        env:
+          SIGNPATH_PUBLISHER: ${{ vars.SIGNPATH_PUBLISHER }}
+        run: ./scripts/msix.ps1 -Channel signpath
+      - id: unsigned
+        if: github.event_name == 'push' && github.ref_type == 'tag' && vars.SIGNPATH_ENABLED == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: signpath-input
+          path: dist/request/Nacar.msix
+          if-no-files-found: error
+          retention-days: 7
       - name: Preserve the tested local edition for tagged releases
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -71,7 +122,7 @@ jobs:
           cargo test --locked --release --features google
 
   provenance:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && vars.SIGNPATH_ENABLED != 'true'
     needs: verify
     runs-on: ubuntu-latest
     permissions:
@@ -91,3 +142,186 @@ jobs:
         with:
           subject-path: dist/Nacar-*-windows-x64.zip
           create-storage-record: false
+
+  sign:
+    needs: verify
+    if: >-
+      github.repository == 'roberthgnz/nacar' && github.event_name == 'push' &&
+      github.ref_type == 'tag' && github.ref_protected && vars.SIGNPATH_ENABLED == 'true'
+    runs-on: windows-latest
+    environment: windows-signing
+    timeout-minutes: 130
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Request reviewed signing of both executables and the enclosing package
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_CONFIG_SLUG }}
+          github-artifact-id: ${{ needs.verify.outputs.artifact }}
+          parameters: |
+            version: ${{ toJSON(needs.verify.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 7200
+          output-artifact-directory: returned
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: signed-response
+          path: returned/Nacar.msix
+          if-no-files-found: error
+          retention-days: 7
+
+  validate:
+    needs: sign
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: windows-portable
+          path: dist
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: signpath-input
+          path: dist/request
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: signed-response
+          path: returned
+      - name: Check signer, timestamps, manifest and payload against tested input
+        run: python scripts/signed_release.py verify
+        env:
+          SIGNPATH_CERT_SHA256: ${{ vars.SIGNPATH_CERT_SHA256 }}
+          SIGNPATH_PUBLISHER: ${{ vars.SIGNPATH_PUBLISHER }}
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: signed-windows
+          path: dist/public/*
+          if-no-files-found: error
+          retention-days: 7
+
+  signed-provenance:
+    needs: validate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: signed-windows
+          path: public
+      - run: cd public && sha256sum --strict --check SHA256SUMS.txt
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: |
+            public/*.zip
+            public/*.msix
+          create-storage-record: false
+
+  release:
+    needs: [verify, signed-provenance]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      attestations: read
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: signed-windows
+          path: public
+      - name: Publish only verified files to a new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW: ${{ needs.verify.outputs.preview }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd public
+          sha256sum --strict --check SHA256SUMS.txt
+          tag="$GITHUB_REF_NAME"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          assets=("Nacar-$tag-windows-x64.zip" "Nacar-$tag-windows-x64.msix")
+          for asset in "${assets[@]}"; do
+            gh attestation verify "$asset" --repo "$GITHUB_REPOSITORY" --source-ref "$GITHUB_REF" \
+              --source-digest "$GITHUB_SHA" --deny-self-hosted-runners \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/windows.yml"
+          done
+          cat > notes.md <<'NOTES'
+          Local Windows x64 edition. Verify your encrypted backup before upgrading. Choose one distribution. Do not mix MSIX and portable installations. Disconnect the browser connector before switching.
+
+          Edición local para Windows x64. Verifica tu copia cifrada antes de actualizar y desconecta el conector del navegador antes de cambiar de instalación. Elige un único formato. Las funciones de la beta pueden cambiar la compatibilidad de la bóveda.
+
+          [Code signing policy](https://github.com/roberthgnz/nacar/blob/main/docs/signing.md) · [Privacy](https://github.com/roberthgnz/nacar/blob/main/docs/privacy.md)
+          Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+          NOTES
+          flags=()
+          if [[ "$PREVIEW" == true ]]; then flags+=(--prerelease --latest=false); fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Nácar $tag · Windows x64" \
+            --notes-file notes.md "${flags[@]}" "${assets[@]}" SHA256SUMS.txt
+
+  store:
+    needs: verify
+    if: >-
+      github.repository == 'roberthgnz/nacar' && github.event_name == 'workflow_dispatch' &&
+      github.ref_type == 'tag' && github.ref_protected && needs.verify.outputs.preview == 'false' &&
+      inputs.store == 'update' && vars.STORE_UPDATES_ENABLED == 'true'
+    runs-on: windows-latest
+    environment: microsoft-store
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: partner-center
+          path: partner
+      - name: Fetch and verify Microsoft Store CLI
+        shell: pwsh
+        run: |
+          Invoke-WebRequest 'https://github.com/microsoft/msstore-cli/releases/download/v0.4.5/MSStoreCLI-win-x64.zip' -OutFile cli.zip
+          if ((Get-FileHash cli.zip -Algorithm SHA256).Hash -ne 'a47aac4fc8e48ea7a46d9ac6e99988a881000eb9750ecdc9632b90cd05389060') {
+            throw 'Unexpected Store CLI digest'
+          }
+          Expand-Archive -LiteralPath cli.zip -DestinationPath cli
+      - name: Submit update to an already published Store product using Entra federation
+        shell: pwsh
+        env:
+          STORE_TENANT_ID: ${{ vars.STORE_TENANT_ID }}
+          STORE_CLIENT_ID: ${{ vars.STORE_CLIENT_ID }}
+          STORE_SELLER_ID: ${{ vars.STORE_SELLER_ID }}
+          STORE_PRODUCT_ID: ${{ vars.STORE_PRODUCT_ID }}
+          MSSTORE_CLI_TELEMETRY_OPTOUT: "1"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = "partner/Nacar-$env:GITHUB_REF_NAME-store.msix"
+          if (!(Test-Path -LiteralPath $package -PathType Leaf)) { throw 'Unexpected Store package' }
+          [void][guid]::Parse($env:STORE_CLIENT_ID)
+          [void][guid]::Parse($env:STORE_TENANT_ID)
+          if ($env:STORE_SELLER_ID -notmatch '^[0-9]+$' -or $env:STORE_PRODUCT_ID -notmatch '^[A-Za-z0-9]{12}$') {
+            throw 'Missing Store account details'
+          }
+          $headers = @{ Authorization = "Bearer $env:ACTIONS_ID_TOKEN_REQUEST_TOKEN" }
+          $uri = "$env:ACTIONS_ID_TOKEN_REQUEST_URL&audience=api%3A%2F%2FAzureADTokenExchange"
+          $token = (Invoke-RestMethod -Uri $uri -Headers $headers -MaximumRedirection 0).value
+          if (!$token) { throw 'No GitHub identity token' }
+          Write-Output "::add-mask::$token"
+          $env:MSSTORE_CLIENT_ASSERTION = $token
+          ./cli/msstore.exe reconfigure --tenantId $env:STORE_TENANT_ID --sellerId $env:STORE_SELLER_ID --clientId $env:STORE_CLIENT_ID --clientAssertion
+          if ($LASTEXITCODE) { throw 'Store identity setup failed' }
+          ./cli/msstore.exe publish $package --appId $env:STORE_PRODUCT_ID
+          if ($LASTEXITCODE) { throw 'Store submission failed' }

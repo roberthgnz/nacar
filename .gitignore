@@ -41,6 +41,10 @@ application_default_credentials.json
 *.pem
 *.p12
 *.pfx
+*.snk
+*.p7b
+*.msixupload
+*.appx
 *.key
 *.jks
 
