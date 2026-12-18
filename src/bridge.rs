@@ -14,7 +14,9 @@ use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 use zeroize::Zeroizing;
 
 pub struct Request {
-    pub origin: String,
+    pub wire: crate::browser::Wire,
+    pub selected: Option<String>,
+    pub revision: Option<[u8; 32]>,
     pub token: String,
     pub tx: oneshot::Sender<Zeroizing<Vec<u8>>>,
     pub start: std::time::Instant,
@@ -23,10 +25,11 @@ impl Request {
     pub fn active(&self) -> bool {
         !self.tx.is_closed() && self.start.elapsed().as_secs() < 50
     }
-    pub fn answer(self, reply: Value) {
+    pub fn answer(self, mut reply: Value) {
         if let Ok(b) = serde_json::to_vec(&reply) {
             let _ = self.tx.send(Zeroizing::new(b));
         }
+        crate::wipe(&mut reply);
     }
 }
 pub fn listen(proxy: EventLoopProxy<Msg>) {
@@ -39,12 +42,12 @@ pub fn listen(proxy: EventLoopProxy<Msg>) {
             let mut svc = ServerOptions::new()
                 .first_pipe_instance(true)
                 .reject_remote_clients(true)
-                .create(pipe())?;
+                .create(pipe()?)?;
             loop {
                 svc.connect().await?;
                 let next = ServerOptions::new()
                     .reject_remote_clients(true)
-                    .create(pipe())?;
+                    .create(pipe()?)?;
                 let peer = std::mem::replace(&mut svc, next);
                 let proxy = proxy.clone();
                 tokio::spawn(async move {
@@ -67,16 +70,16 @@ async fn handle(mut s: NamedPipeServer, proxy: EventLoopProxy<Msg>) -> io::Resul
     if n > 4096 {
         return Ok(());
     }
-    let mut bytes = vec![0; n as usize];
+    let mut bytes = Zeroizing::new(vec![0; n as usize]);
     s.read_exact(&mut bytes).await?;
-    let v: Value = serde_json::from_slice(&bytes)?;
-    let site = v["origin"].as_str().unwrap_or("");
-    if origin(site).as_deref() != Ok(site) {
+    let Some(wire) = crate::browser::Wire::parse(&bytes) else {
         return Ok(());
-    }
+    };
     let (tx, rx) = oneshot::channel();
     let ask = Request {
-        origin: site.into(),
+        wire,
+        selected: None,
+        revision: None,
         token: uid(),
         tx,
         start: std::time::Instant::now(),
@@ -119,8 +122,17 @@ fn keys() -> [String; 4] {
     ]
     .map(|x| format!(r"Software\{x}\NativeMessagingHosts\{HOST}"))
 }
+fn host_file() -> std::path::PathBuf {
+    if crate::passkey::packaged() {
+        std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap())
+            .join("Nacar")
+            .join("nacar.host.json")
+    } else {
+        app_dir().join("nacar.host.json")
+    }
+}
 pub fn enabled() -> bool {
-    let manifest = app_dir().join("nacar.host.json");
+    let manifest = host_file();
     manifest.is_file()
         && keys().iter().all(|k| {
             RegKey::predef(HKEY_CURRENT_USER)
@@ -131,7 +143,7 @@ pub fn enabled() -> bool {
 }
 pub fn register(on: bool) -> Res<()> {
     let dir = app_dir();
-    let manifest = dir.join("nacar.host.json");
+    let manifest = host_file();
     let hk = RegKey::predef(HKEY_CURRENT_USER);
     let err = "No se pudo configurar la integración en Windows. Comprueba los permisos.";
     if !on {

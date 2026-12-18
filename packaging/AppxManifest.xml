@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+ xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+ xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+ xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
+ xmlns:virtualization="http://schemas.microsoft.com/appx/manifest/virtualization/windows10"
+ IgnorableNamespaces="uap rescap com virtualization">
+  <Identity Name="Nacar.Desktop" Publisher="CN=Nacar" Version="1.99.0.3" ProcessorArchitecture="x64"/>
+  <Properties>
+    <DisplayName>Nácar</DisplayName>
+    <PublisherDisplayName>Nácar</PublisherDisplayName>
+    <Logo>Assets\Store.png</Logo>
+    <virtualization:FileSystemWriteVirtualization>
+      <virtualization:ExcludedDirectories>
+        <virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\Nacar</virtualization:ExcludedDirectory>
+      </virtualization:ExcludedDirectories>
+    </virtualization:FileSystemWriteVirtualization>
+    <virtualization:RegistryWriteVirtualization>
+      <virtualization:ExcludedKeys>
+        <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Google\Chrome\NativeMessagingHosts\local.nacar.assistant</virtualization:ExcludedKey>
+        <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Microsoft\Edge\NativeMessagingHosts\local.nacar.assistant</virtualization:ExcludedKey>
+        <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\local.nacar.assistant</virtualization:ExcludedKey>
+        <virtualization:ExcludedKey>HKEY_CURRENT_USER\Software\Chromium\NativeMessagingHosts\local.nacar.assistant</virtualization:ExcludedKey>
+      </virtualization:ExcludedKeys>
+    </virtualization:RegistryWriteVirtualization>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.6725" MaxVersionTested="10.0.26300.0"/>
+  </Dependencies>
+  <Resources><Resource Language="es-ES"/><Resource Language="en-US"/></Resources>
+  <Applications>
+    <Application Id="Nacar" Executable="Nacar.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Nácar" Description="Nácar" BackgroundColor="transparent"
+        Square44x44Logo="Assets\Small.png" Square150x150Logo="Assets\Medium.png"/>
+      <Extensions>
+        <com:Extension Category="windows.comServer">
+          <com:ComServer>
+            <com:ExeServer Executable="Nacar.exe" Arguments="--passkey-provider" DisplayName="Nácar">
+              <com:Class Id="56bb3c3a-3f4a-4b1a-b1de-8667fe73ef31" DisplayName="Nácar"/>
+            </com:ExeServer>
+          </com:ComServer>
+        </com:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust"/>
+    <rescap:Capability Name="unvirtualizedResources"/>
+  </Capabilities>
+</Package>

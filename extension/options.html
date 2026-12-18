@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Nácar</title>
+    <link rel="icon" href="32.png" />
+    <link rel="stylesheet" href="options.css" />
+    <script defer src="modes.js"></script>
+    <script defer src="options.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img width="30" height="30" src="48.png" alt="" /><b>Nácar</b
+        ><span>/</span><span data-i="profile"></span>
+      </header>
+      <h1 data-i="settings"></h1>
+      <p data-i="intro"></p>
+      <section class="modes">
+        <button data-mode="together">
+          <strong data-i="together"></strong
+          ><small data-i="togetherInfo"></small>
+        </button>
+        <button data-mode="primary">
+          <strong data-i="primary"></strong><small data-i="primaryInfo"></small>
+        </button>
+        <button data-mode="migrate">
+          <strong data-i="migrate"></strong><small data-i="migrateInfo"></small>
+        </button>
+      </section>
+      <p id="status" role="status"></p>
+      <section id="guide" hidden>
+        <h2 data-i="guide"></h2>
+        <ol>
+          <li data-i="step1"></li>
+          <li data-i="step2"></li>
+          <li data-i="step3"></li>
+        </ol>
+        <button id="open" data-i="openWizard"></button>
+      </section>
+      <footer data-i="privacyNote"></footer>
+    </main>
+  </body>
+</html>

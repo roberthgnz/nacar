@@ -8,6 +8,8 @@ function nacarAllowsForm(form, controls, origin, base) {
     const post = (value) =>
       typeof value === "string" && value.toLowerCase() === "post";
     const sameSite = (url) => {
+      // Form named properties can shadow the native action getter.
+      if (typeof url !== "string") return false;
       const target = new URL(url, base);
       return (
         target.protocol === "https:" &&

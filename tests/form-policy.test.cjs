@@ -17,6 +17,7 @@ test("allow only explicit POST on a same-origin HTTPS form", () => {
   for (const method of [null, "", "get", "GET", "dialog", "other", " post "])
     assert.equal(check(form(method)), false);
   assert.equal(check(form("PoSt", "/session")), true);
+  assert.equal(check(form("post", { name: "action" })), false);
   assert.equal(check(form("POST", "https://other.example.org")), false);
   assert.equal(check(form("post", "http://login.example.org")), false);
   assert.equal(

@@ -104,7 +104,7 @@ fn run() -> io::Result<()> {
         .read(true)
         .write(true)
         .custom_flags(0x00110000)
-        .open(pipe())
+        .open(pipe()?)
     {
         Ok(s) => s,
         Err(_) => return send(

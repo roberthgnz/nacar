@@ -32,10 +32,9 @@ unsafe extern "system" fn hook(
     }
     unsafe { DefSubclassProc(w, msg, param, l) }
 }
-pub fn monitor(w: HWND) {
+pub fn monitor(w: HWND) -> bool {
     unsafe {
-        SetWindowSubclass(w, Some(hook), 1, 0);
-        WTSRegisterSessionNotification(w, 0);
+        SetWindowSubclass(w, Some(hook), 1, 0) != 0 && WTSRegisterSessionNotification(w, 0) != 0
     }
 }
 fn wide(s: &str) -> Vec<u16> {
@@ -196,5 +195,44 @@ pub fn popup(w: HWND, group: &str, language: crate::preferences::Language) -> &'
             .get((id as usize).wrapping_sub(1))
             .map(|x| x.1)
             .unwrap_or("")
+    }
+}
+
+/// Dedicated visible owner for opt-in interactive hardware tests. The production
+/// code always uses the real desktop window, never a foreign or null handle.
+#[cfg(test)]
+pub struct TestWindow(pub HWND);
+#[cfg(test)]
+impl TestWindow {
+    pub fn new() -> Self {
+        unsafe {
+            let hwnd = CreateWindowExW(
+                0,
+                windows_sys::core::w!("STATIC"),
+                windows_sys::core::w!(
+                    "Nácar · PRUEBA LOCAL · No escribas contraseñas en esta ventana"
+                ),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                CW_USEDEFAULT,
+                CW_USEDEFAULT,
+                620,
+                130,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null(),
+            );
+            assert!(!hwnd.is_null());
+            SetForegroundWindow(hwnd);
+            Self(hwnd)
+        }
+    }
+}
+#[cfg(test)]
+impl Drop for TestWindow {
+    fn drop(&mut self) {
+        unsafe {
+            DestroyWindow(self.0);
+        }
     }
 }

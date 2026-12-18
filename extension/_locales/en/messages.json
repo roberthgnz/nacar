@@ -52,5 +52,98 @@
   },
   "enableConnector": {
     "message": "Enable the Nácar integration and close any previous requests."
+  },
+  "profile": {
+    "message": "Browser profile"
+  },
+  "settings": {
+    "message": "Nácar preferences"
+  },
+  "intro": {
+    "message": "Choose how Nácar works in this profile. You can switch modes at any time."
+  },
+  "together": {
+    "message": "Use both managers"
+  },
+  "togetherInfo": {
+    "message": "Keep your browser manager. Select Nácar beside a field when you want to use your vault."
+  },
+  "primary": {
+    "message": "Use Nácar first"
+  },
+  "primaryInfo": {
+    "message": "With your permission, turn off the browser’s save prompts. Nácar offers to save or update in the app. Browser suggestions can still appear."
+  },
+  "migrate": {
+    "message": "Migration"
+  },
+  "migrateInfo": {
+    "message": "Pause Nácar autofill and review the passwords to import from a CSV."
+  },
+  "guide": {
+    "message": "Import from Google Password Manager"
+  },
+  "step1": {
+    "message": "In Chrome, open Google Password Manager and go to Settings → Export passwords."
+  },
+  "step2": {
+    "message": "Keep the CSV outside synced folders. It contains plaintext passwords. Unlock Nácar and open the assistant."
+  },
+  "step3": {
+    "message": "Review conflicts in Nácar. After checking the import, delete the file and switch back to your preferred mode."
+  },
+  "openWizard": {
+    "message": "Open assistant in Nácar"
+  },
+  "wizardOpened": {
+    "message": "Continue in Browser → Migration in the app."
+  },
+  "unlockFirst": {
+    "message": "Open and unlock Nácar. You can start migration in Browser without the connector."
+  },
+  "modeSaved": {
+    "message": "Preference saved in this profile."
+  },
+  "restricted": {
+    "message": "Could not enable primary mode. Check privacy permission and browser policies."
+  },
+  "privacyNote": {
+    "message": "Leaving primary mode releases the browser save setting. Vaults do not sync. Only enter your master password in the desktop app."
+  },
+  "newLogin": {
+    "message": "Create or update in Nácar"
+  },
+  "locked": {
+    "message": "Vault locked"
+  },
+  "hello": {
+    "message": "Unlock with Windows Hello"
+  },
+  "unlock": {
+    "message": "Open in Nácar"
+  },
+  "empty": {
+    "message": "No accounts for this site"
+  },
+  "allAccounts": {
+    "message": "All accounts in Nácar"
+  },
+  "manage": {
+    "message": "Save or update in Nácar"
+  },
+  "loading": {
+    "message": "Checking Nácar…"
+  },
+  "verifyHello": {
+    "message": "Confirm in Windows Hello…"
+  },
+  "approve": {
+    "message": "Check the site in Nácar…"
+  },
+  "continueApp": {
+    "message": "Continue in the desktop app."
+  },
+  "saveHint": {
+    "message": "Save in Nácar"
   }
 }

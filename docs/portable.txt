@@ -1,24 +1,30 @@
-NÁCAR 1.2.1   /   Windows x64   /   Local edition
+NÁCAR 2.0.0-beta.3   /   Windows x64   /   Local edition
 https://github.com/roberthgnz/nacar
 
 ESPAÑOL
 
-Esta es la primera versión pública. No tiene firma de código ni auditoría de seguridad independiente. Empieza con datos ficticios. Guarda otra copia de tus contraseñas y comprueba la restauración antes de confiarle datos importantes.
+Esta beta carece de firma y de auditoría de seguridad independiente. Comparte la ruta de datos con otras versiones. Antes de probarla, guarda una copia cifrada desde tu aplicación actual y verifica que puedes restaurarla. Prueba con datos ficticios en un usuario de Windows separado.
+
+En Ajustes → Acceso y passkeys, Windows Hello dura hasta 8 horas o hasta cerrar Nácar. Registrar una llave FIDO2 USB con PRF o guardar la primera passkey actualiza el archivo. Nácar 1.2.1 no podrá abrir el formato nuevo. En modo estricto necesitas la clave maestra y una de las dos llaves registradas. El proveedor de passkeys de sitios web requiere un MSIX firmado y de confianza. Consulta ACCESO.md.
 
 1. Comprueba el SHA-256 del ZIP con SHA256SUMS.txt. Extrae toda la carpeta en una ubicación local de tu usuario. Abre Nacar.exe. Necesita Microsoft Edge WebView2 Runtime.
 2. Crea una frase maestra única de al menos 14 caracteres. No hay recuperación si la olvidas. La bóveda está en %LOCALAPPDATA%\Nacar\boveda.nacar. Mover el programa no mueve los datos.
 3. En Ajustes puedes cambiar idioma y tema, elegir el tiempo de bloqueo y guardar una copia cifrada en otro dispositivo. Para restaurarla usa la pantalla de bloqueo. Las copias anteriores conservan la clave con la que se crearon.
 4. Si quieres autocompletar, abre Navegador en la aplicación, activa el conector y carga la carpeta extension descomprimida desde el administrador de extensiones de Chrome, Edge o Brave en modo desarrollador. Recarga la página HTTPS. Selecciona Nácar junto al campo y verifica el origen en la aplicación antes de confirmar. Esta extensión puede leer y modificar páginas HTTPS. Desactiva el conector antes de retirar o mover el programa.
+En las opciones de la extensión puedes elegir Coexistencia (inicial), Nácar como principal o Migración. El modo principal sustituye los avisos de guardado del navegador con tu permiso. Vuelve a Coexistencia antes de desactivar el conector. En Navegador → Migrar contraseñas, revisa el CSV antes de confirmar. Elimina el archivo en texto claro tras comprobar la importación. Consulta NAVEGADOR.md.
 5. La edición pública no incluye Google. Una bóveda vinculada requiere una compilación con el proyecto Firebase original. No sobrescribas tu instalación anterior.
 
 ENGLISH
 
-First public release. The binaries are unsigned and the app has not had an independent security audit. Start with sample data. Keep an independent backup and test recovery before relying on this build.
+This unsigned beta has not had an independent security audit. It uses the same vault path as other releases. Create an encrypted backup in your current app and verify recovery first. Try it with fictional data in a separate Windows profile.
+
+In Settings → Access and passkeys, Windows Hello lasts up to eight hours or until exit. Enrolling a FIDO2 USB security key with PRF or saving the first passkey upgrades the vault. Version 1.2.1 cannot open the new format. Strict mode requires the master password and one of two enrolled keys. The website passkey provider needs a trusted, signed MSIX. See DESIGN.md.
 
 1. Compare the ZIP's SHA-256 hash with SHA256SUMS.txt. Extract the entire folder to a user-writable location and run Nacar.exe. Microsoft Edge WebView2 Runtime is required.
 2. Choose English with the globe button. Create a unique master passphrase of at least 14 characters. It cannot be reset. Data lives in %LOCALAPPDATA%\Nacar\boveda.nacar and stays there if you move the app.
-3. Use Settings for language, theme, idle timeout and encrypted backups. Save a backup on a separate device. Restore from the lock screen. Old backups require their original password.
+3. Use Settings for language, theme, idle timeout and encrypted backups. Save a backup on a separate device. Restore from the lock screen. Old backups retain their original unlock methods.
 4. For optional autofill, enable the Windows connector in Browser and load the unpacked extension folder from Chrome, Edge or Brave in developer mode. Reload the HTTPS page, select Nácar near the password field and check the exact origin in the app before confirming. The extension can read and change HTTPS pages. Disable the connector before moving or removing the app.
+In extension options, choose Use both managers (default), Use Nácar first or Migration. The primary mode replaces browser save prompts with permission. Switch back to Use both managers before disconnecting. Use Browser → Migrate passwords to preview and confirm a CSV, then delete the plaintext file after verification. See BROWSER.md.
 5. This public build excludes Google sign-in. Linked vaults require a build with the original Firebase project. Keep the original application.
 
 GPL-3.0-only. See LICENSE and THIRD_PARTY_NOTICES.txt.

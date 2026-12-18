@@ -2,11 +2,13 @@
   "manifest_version": 3,
   "name": "__MSG_extensionName__",
   "description": "__MSG_extensionDescription__",
-  "version": "1.2.1",
+  "version": "1.99.0.3",
+  "version_name": "2.0.0-beta.3",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0Ji1wApTQlAbSiG6nM1mHjvWYrNcgpYWuxmiVm7d4bmDqv/9gjeu2xSa4U+KGnKw9fjdf/usnXERaUjK9lt1uq8G25tRRTv93KO5ZisUESlyn31G+KBVzNAmGEnAhRwi6KnQKp3GDWAyC6Bh12+NtrKzjIHCVsyuGLWOzS+khnyf2tY9rGRKjc6tLkUVoU5QUiqGqriaC3faiz45mq8/TrESiGCuWXYV1H1cWYhcyyjTj65yf3N9CiW25tR/Shq1SNxhD2hDmR3ctFGwRHwilT0YvLc6jhpfCUvrNFWWYUFX/4uftHjFfNIWW3X9DL3iZ1m5ftaT2Y0Pzny/FORULwIDAQAB",
   "permissions": [
+    "activeTab",
     "nativeMessaging",
-    "activeTab"
+    "storage"
   ],
   "icons": {
     "16": "16.png",
@@ -40,5 +42,13 @@
       }
     }
   },
-  "default_locale": "es"
+  "default_locale": "es",
+  "minimum_chrome_version": "109",
+  "optional_permissions": [
+    "privacy"
+  ],
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  }
 }

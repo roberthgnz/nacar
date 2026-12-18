@@ -43,3 +43,6 @@ application_default_credentials.json
 *.pfx
 *.key
 *.jks
+
+*.msix
+*.msixbundle

@@ -2,12 +2,22 @@
 
 A local password manager for Windows x64, written in Rust. Keep logins, private notes and cards in one encrypted file. Search it from the keyboard and approve browser autofill from the desktop.
 
-**[Download for Windows](https://github.com/roberthgnz/nacar/releases/latest) · [Guía en español](docs/es.md) · [Security model](SECURITY.md) · [Contributing](CONTRIBUTING.md)**
+**[Windows beta](https://github.com/roberthgnz/nacar/releases/tag/v2.0.0-beta.3) · [Stable release](https://github.com/roberthgnz/nacar/releases/latest) · [Guía en español](docs/es.md) · [Security model](SECURITY.md) · [Contributing](CONTRIBUTING.md)**
 
 ![Nácar in dark mode with sample data, the folder tree, a sortable list and the selected login](docs/vault.png)
 
 > [!WARNING]
-> This first public build is unsigned and has not had an independent security audit. Try it with fictional data, keep an independent backup and verify recovery before relying on it. There is no master password reset.
+> This version is **2.0.0-beta.3**. The beta is unsigned and has not had an independent security audit. Try it with fictional data, keep an independent backup and verify recovery before relying on it. There is no master password reset.
+
+## Browser modes in this beta
+
+In the extension options, choose **Use both managers** (default), **Use Nácar first**, or **Migration**. Use the field menu for masked accounts, Windows Hello unlock and deliberate desktop approval. Import CSV files with a conflict preview. See [browser setup and privacy](docs/browser.md).
+
+## Windows access beta
+
+Open **Settings → Access and passkeys** for session-only Windows Hello or a FIDO2 USB key with PRF. Quick mode accepts either the password or a verified key. Strict mode needs the password and one of two enrolled keys. The experimental website passkey provider needs a signed, installed MSIX and compatible Windows 11. The ZIP runs without provider registration.
+
+**Make a verified encrypted backup first.** Both editions share the vault directory. USB enrollment or storing a first passkey changes the file format and prevents 1.2.1 from opening that file. [Access and recovery guide in Spanish](docs/acceso.md) · [Technical notes in English](docs/design.md).
 
 ## Get started
 
@@ -17,14 +27,14 @@ A local password manager for Windows x64, written in Rust. Keep logins, private 
 4. Save an encrypted backup from **Settings**. Test restoration with sample data before importing real entries. Restoring replaces the current vault and archives its previous encrypted file.
 5. For browser autofill, follow the [extension guide](docs/browser.md). The desktop vault works without the extension.
 
-For v1.2.1, use PowerShell in your download folder to check the file.
+For v2.0.0-beta.3, use PowerShell in your download folder to check the file.
 
 ```powershell
-Get-FileHash .\Nacar-v1.2.1-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Nacar-v2.0.0-beta.3-windows-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-Verify the GitHub build attestation using a recent GitHub CLI with `gh attestation verify Nacar-v1.2.1-windows-x64.zip --repo roberthgnz/nacar`. This verifies the GitHub workflow origin. Windows Authenticode signing is separate.
+Verify the GitHub build attestation using a recent GitHub CLI with `gh attestation verify Nacar-v2.0.0-beta.3-windows-x64.zip --repo roberthgnz/nacar --source-ref refs/tags/v2.0.0-beta.3`. This verifies the GitHub workflow origin. Windows Authenticode signing is separate.
 
 The checksum compares file contents. Both files come from GitHub and neither is digitally signed.
 
@@ -50,17 +60,20 @@ Use Windows x64, modern stable Rust with the MSVC toolchain, Visual Studio Build
 ```powershell
 git clone https://github.com/roberthgnz/nacar.git
 Set-Location nacar
+git switch --detach v2.0.0-beta.3
 cargo test --locked --release
 cargo build --locked --release
 ```
 
 For a complete portable ZIP with the browser bridge, extension, licenses and SHA-256 checksum, use Python 3.11+ and run `python scripts/release.py`. Output goes into `dist/`. See [development and release checks](CONTRIBUTING.md).
 
+To package that ZIP without installing anything, run `.\scripts\msix.ps1` from Windows PowerShell with the Windows SDK installed. It calls MakeAppx, compares the payload, manifest and provider CLSID with the build, and writes versioned checksums. The beta package version is `1.99.0.3`, below the planned stable `2.0.0.0`. The development publisher is `CN=Nacar`. For a distribution build, supply `-Publisher` matching the actual signing certificate and follow [Microsoft's signing guidance](https://learn.microsoft.com/en-us/windows/msix/package/sign-msix-package-guide). Recompute checksums after signing. No signing material is included.
+
 ## Design and limits
 
 Nácar uses Tao and Win32 for the window and desktop integration. Wry hosts the bundled UI in WebView2. The vault uses Argon2id and XChaCha20-Poly1305. [Packaging and cryptographic details](docs/design.md) describe what the app stores and what it cannot protect.
 
-This project uses a custom vault format. It does not import KDBX files or provide Windows Hello, passkeys, synchronization or system-wide auto-type. The browser approval flow took inspiration from [KeePassXC](https://github.com/keepassxreboot/keepassxc). Nácar is an independent implementation.
+This project uses a custom vault format. It does not import KDBX files or provide cloud synchronization or system-wide auto-type. The browser approval flow took inspiration from [KeePassXC](https://github.com/keepassxreboot/keepassxc). Nácar is an independent implementation.
 
 ## License
 

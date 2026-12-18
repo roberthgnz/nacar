@@ -52,5 +52,98 @@
   },
   "enableConnector": {
     "message": "Activa la integración de Nácar y cierra las solicitudes anteriores."
+  },
+  "profile": {
+    "message": "Perfil del navegador"
+  },
+  "settings": {
+    "message": "Preferencias de Nácar"
+  },
+  "intro": {
+    "message": "Elige cómo usar Nácar en este perfil. Puedes cambiar de modo cuando quieras."
+  },
+  "together": {
+    "message": "Coexistencia"
+  },
+  "togetherInfo": {
+    "message": "Conserva el gestor del navegador. Pulsa Nácar junto al campo cuando quieras usar tu bóveda."
+  },
+  "primary": {
+    "message": "Nácar como principal"
+  },
+  "primaryInfo": {
+    "message": "Desactiva los avisos de guardado del navegador con tu permiso. Nácar te ofrece guardar o actualizar en la app. Las sugerencias del navegador pueden seguir apareciendo."
+  },
+  "migrate": {
+    "message": "Migración"
+  },
+  "migrateInfo": {
+    "message": "Pausa el autocompletado de Nácar y revisa las contraseñas que quieres importar desde un CSV."
+  },
+  "guide": {
+    "message": "Importar desde Google Password Manager"
+  },
+  "step1": {
+    "message": "En Chrome, abre el Gestor de contraseñas de Google y ve a Configuración → Exportar contraseñas."
+  },
+  "step2": {
+    "message": "Guarda el CSV fuera de carpetas sincronizadas. Contiene contraseñas en texto claro. Desbloquea Nácar y abre el asistente."
+  },
+  "step3": {
+    "message": "Revisa los conflictos en Nácar. Tras comprobar la importación, elimina el archivo y vuelve al modo que prefieras."
+  },
+  "openWizard": {
+    "message": "Abrir asistente en Nácar"
+  },
+  "wizardOpened": {
+    "message": "Continúa en Navegador → Migración de la app."
+  },
+  "unlockFirst": {
+    "message": "Abre y desbloquea Nácar. En Navegador puedes iniciar la migración sin el conector."
+  },
+  "modeSaved": {
+    "message": "Preferencia guardada en este perfil."
+  },
+  "restricted": {
+    "message": "No se pudo activar el modo principal. Revisa el permiso de privacidad y las políticas del navegador."
+  },
+  "privacyNote": {
+    "message": "Al salir del modo principal se libera el ajuste de guardado. No se sincronizan las bóvedas. Introduce tu clave maestra únicamente en la app de escritorio."
+  },
+  "newLogin": {
+    "message": "Crear o actualizar en Nácar"
+  },
+  "locked": {
+    "message": "Bóveda bloqueada"
+  },
+  "hello": {
+    "message": "Desbloquear con Windows Hello"
+  },
+  "unlock": {
+    "message": "Abrir en Nácar"
+  },
+  "empty": {
+    "message": "Sin cuentas para este sitio"
+  },
+  "allAccounts": {
+    "message": "Todas las cuentas en Nácar"
+  },
+  "manage": {
+    "message": "Guardar o actualizar en Nácar"
+  },
+  "loading": {
+    "message": "Consultando Nácar…"
+  },
+  "verifyHello": {
+    "message": "Confirma en Windows Hello…"
+  },
+  "approve": {
+    "message": "Confirma el sitio en Nácar…"
+  },
+  "continueApp": {
+    "message": "Continúa en la app de escritorio."
+  },
+  "saveHint": {
+    "message": "Guardar en Nácar"
   }
 }

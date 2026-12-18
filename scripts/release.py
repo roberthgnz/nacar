@@ -95,14 +95,19 @@ def main():
         "Nacar.exe": (binary / "nacar.exe").read_bytes(),
         "puente.exe": (binary / "puente.exe").read_bytes(),
         "README.txt": (ROOT / "docs/portable.txt").read_bytes(),
+        "ACCESO.md": (ROOT / "docs/acceso.md").read_bytes(),
+        "DESIGN.md": (ROOT / "docs/design.md").read_bytes(),
+        "NAVEGADOR.md": (ROOT / "docs/es.md").read_bytes(),
+        "BROWSER.md": (ROOT / "docs/browser.md").read_bytes(),
         "LICENSE": (ROOT / "LICENSE").read_bytes(),
         "THIRD_PARTY_NOTICES.txt": third_party(metadata["packages"]),
     }
     extension = ROOT / "extension"
     manifest = json.loads((extension / "manifest.json").read_text("utf-8"))
-    if manifest["version"] != version:
+    if manifest.get("version_name", manifest["version"]) != version:
         raise ValueError("Update extension version to match Cargo.toml")
-    for item in ["manifest.json", "form-policy.js", "field.js", "worker.js", "16.png", "32.png",
+    for item in ["manifest.json", "form-policy.js", "field.js", "worker.js",
+                 "modes.js", "options.js", "options.css", "options.html", "16.png", "32.png",
                  "48.png", "128.png", "_locales/en/messages.json", "_locales/es/messages.json"]:
         files[f"extension/{item}"] = (extension / item).read_bytes()
     for name, data in files.items():

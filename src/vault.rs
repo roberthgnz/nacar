@@ -1,8 +1,10 @@
+pub mod protection;
 use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit, Payload},
 };
+use protection::{Device, Layout, Protection};
 use rand::{RngCore, rngs::OsRng, seq::SliceRandom};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -24,7 +26,7 @@ const IO: &str =
 const BAD: &str = "Clave incorrecta o archivo dañado. No se modificó ningún dato.";
 const CHANGED: &str = "La bóveda cambió en disco. Bloquéala y vuelve a abrirla.";
 pub const MISSING: &str = "No se encontró el elemento.";
-type Key = Zeroizing<[u8; 32]>;
+pub(crate) type Key = Zeroizing<[u8; 32]>;
 
 #[derive(Clone, Default, Deserialize, Serialize, Zeroize, ZeroizeOnDrop)]
 pub struct Item {
@@ -63,11 +65,14 @@ pub struct Data {
     pub folders: Vec<String>,
     pub items: Vec<Item>,
     pub minutes: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub passkeys: Vec<crate::passkey::Credential>,
 }
 pub struct Vault {
-    key: Key,
+    pub(crate) key: Key,
     salt: [u8; 16],
     pub data: Data,
+    pub protection: Protection,
     digest: [u8; 32],
 }
 
@@ -77,7 +82,7 @@ pub fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-fn random<const N: usize>() -> [u8; N] {
+pub(crate) fn random<const N: usize>() -> [u8; N] {
     let mut b = [0; N];
     OsRng.fill_bytes(&mut b);
     b
@@ -143,11 +148,13 @@ impl Vault {
             key: derive(pass, &salt)?,
             salt,
             data: Data {
+                passkeys: vec![],
                 items: vec![],
                 folders: vec![],
                 owner,
                 minutes: 5,
             },
+            protection: Protection::default(),
             digest: [0; 32],
         };
         let bytes = v.seal(&v.data)?;
@@ -156,16 +163,13 @@ impl Vault {
         Ok(v)
     }
     fn seal(&self, data: &Data) -> Res<Vec<u8>> {
-        let mut b = Vec::from(if data.owner.is_some() {
-            &LINKED[..]
-        } else {
-            &MAGIC[..]
-        });
-        b.extend(self.salt);
+        let mut b =
+            self.protection
+                .header(self.salt, data.owner.is_some(), !data.passkeys.is_empty())?;
         let nonce = random::<24>();
         b.extend(nonce);
         let plain = Zeroizing::new(serde_json::to_vec(data).map_err(|_| IO)?);
-        if plain.len() + 64 > LIMIT {
+        if plain.len() + b.len() + 16 > LIMIT {
             return Err("No queda espacio en esta bóveda (32 MiB).");
         }
         let cipher = XChaCha20Poly1305::new((&*self.key).into());
@@ -182,25 +186,46 @@ impl Vault {
         Ok(b)
     }
     pub fn open(b: &[u8], pass: &str) -> Res<Self> {
-        if b.len() < 64 || b.len() > LIMIT || (!b.starts_with(MAGIC) && !b.starts_with(LINKED)) {
-            return Err("Archivo de Nácar dañado o de otra versión.");
+        Self::access(b, pass, None)
+    }
+    pub fn access(b: &[u8], pass: &str, device: Option<&dyn Device>) -> Res<Self> {
+        let layout = Layout::parse(b)?;
+        let key = layout.protection.unlock(&layout.salt, pass, device)?;
+        Self::decode(b, key, layout)
+    }
+    pub fn authenticate(b: &[u8], pass: &str, device: &dyn Device) -> Res<Self> {
+        if Layout::parse(b)?.protection.strict() {
+            Self::access(b, pass, Some(device))
+        } else {
+            Self::open(b, pass)
         }
-        let salt: [u8; 16] = b[8..24].try_into().map_err(|_| BAD)?;
-        let key = derive(pass, &salt)?;
+    }
+    pub fn open_key(b: &[u8], key: Key) -> Res<Self> {
+        let layout = Layout::parse(b)?;
+        if layout.protection.strict() {
+            return Err(BAD);
+        }
+        Self::decode(b, key, layout)
+    }
+    fn decode(b: &[u8], key: Key, layout: Layout) -> Res<Self> {
+        let salt = layout.salt;
+        let start = layout.offset;
+        let end = start + 24;
         let plain = Zeroizing::new(
             XChaCha20Poly1305::new((&*key).into())
                 .decrypt(
-                    XNonce::from_slice(&b[24..48]),
+                    XNonce::from_slice(&b[start..end]),
                     Payload {
-                        msg: &b[48..],
-                        aad: &b[..48],
+                        msg: &b[end..],
+                        aad: &b[..end],
                     },
                 )
                 .map_err(|_| BAD)?,
         );
         let mut data: Data = serde_json::from_slice(&plain).map_err(|_| BAD)?;
         data.validate_loaded()?;
-        if data.owner.is_some() != b.starts_with(LINKED)
+        if data.owner.is_some() != layout.linked
+            || (start == 24 && !data.passkeys.is_empty())
             || ![1, 2, 5, 10, 15, 30].contains(&data.minutes)
         {
             return Err(BAD);
@@ -209,6 +234,7 @@ impl Vault {
             key,
             salt,
             data,
+            protection: layout.protection,
             digest: Sha256::digest(b).into(),
         })
     }
@@ -217,7 +243,26 @@ impl Vault {
         fs::File::open(path)
             .and_then(|mut f| f.read_exact(&mut head))
             .is_ok()
-            && head == *LINKED
+            && (head == *LINKED || head == *protection::GOOGLE)
+    }
+    pub fn usb_mode(path: &Path) -> &'static str {
+        let mut b = Vec::new();
+        if fs::File::open(path)
+            .and_then(|f| f.take(16500).read_to_end(&mut b))
+            .is_ok()
+            && let Ok(v) = Layout::parse(&b)
+            && v.protection.active()
+        {
+            return if v.protection.strict() {
+                "strict"
+            } else {
+                "quick"
+            };
+        }
+        "off"
+    }
+    pub fn digest(&self) -> [u8; 32] {
+        self.digest
     }
     pub fn verify(&self, path: &Path) -> Res<Vec<u8>> {
         let b = read(path)?;
@@ -237,6 +282,7 @@ impl Vault {
     pub fn recover(path: &Path, b: &[u8], pass: &str) -> Res<Self> {
         Self::restore_checked(path, b, pass, None, true)
     }
+    #[cfg(test)]
     pub fn restore_checked(
         path: &Path,
         b: &[u8],
@@ -245,6 +291,18 @@ impl Vault {
         archive: bool,
     ) -> Res<Self> {
         let v = Self::open(b, pass)?;
+        Self::restore_verified(path, b, v, user, archive)
+    }
+    pub fn restore_verified(
+        path: &Path,
+        b: &[u8],
+        v: Self,
+        user: Option<&crate::google::Identity>,
+        archive: bool,
+    ) -> Res<Self> {
+        if Sha256::digest(b)[..] != v.digest {
+            return Err(CHANGED);
+        }
         crate::google::require(v.data.owner.as_ref(), user)?;
         if !archive {
             atomic(path, b, false)?;
@@ -259,7 +317,30 @@ impl Vault {
         atomic(path, b, true)?;
         Ok(v)
     }
+    pub fn reconfigure(
+        &mut self,
+        path: &Path,
+        old: &str,
+        new: &str,
+        mode: protection::Mode,
+        device: &dyn Device,
+    ) -> Res<()> {
+        valid_master(new)?;
+        let mut v = Self::authenticate(&self.verify(path)?, old, device)?;
+        v.salt = random();
+        (v.protection, v.key) = Protection::configure(mode, new, &v.salt, device)?;
+        let next = v.seal(&v.data)?;
+        let verified = Self::decode(&next, v.key.clone(), Layout::parse(&next)?)?;
+        self.verify(path)?;
+        device.check()?;
+        atomic(path, &next, true)?;
+        *self = verified;
+        Ok(())
+    }
     pub fn change(&mut self, path: &Path, old: &str, new: &str) -> Res<()> {
+        if self.protection.active() {
+            return Err("Vuelve a registrar las llaves al cambiar la clave.");
+        }
         valid_master(new)?;
         let mut v = Self::open(&self.verify(path)?, old)?;
         v.salt = random();
@@ -392,6 +473,7 @@ impl Data {
     /// An authenticated file may come from another implementation. Check the
     /// invariants relied on by the editor and IPC before returning any entry.
     fn validate_loaded(&mut self) -> Res<()> {
+        crate::passkey::validate(&self.passkeys)?;
         let mut ids = std::collections::HashSet::with_capacity(self.items.len());
         for item in &mut self.items {
             if item.id.len() != 32
@@ -445,26 +527,42 @@ impl Data {
             Ok(prev.id.clone())
         }
     }
-    pub fn import_csv(
-        &mut self,
+    pub fn parse_csv(
         bytes: &[u8],
         language: crate::preferences::Language,
-    ) -> Res<Value> {
+    ) -> Res<(Vec<Item>, usize)> {
         let err =
             "CSV no válido. Usa UTF-8 y columnas name, url, username, password y note (opcional).";
-        let mut csv = csv::ReaderBuilder::new().flexible(true).from_reader(bytes);
+        if bytes.contains(&0) {
+            return Err(err);
+        }
+        // A shifted field can expose the password as a title or a username.
+        // Require the header width on every row and one unambiguous mapping.
+        let mut csv = csv::ReaderBuilder::new().flexible(false).from_reader(bytes);
         let h = csv.headers().map_err(|_| err)?;
         let pos = |names: &[&str]| {
-            h.iter()
-                .position(|k| names.contains(&k.trim().to_lowercase().as_str()))
+            let mut columns = h.iter().enumerate().filter_map(|(i, k)| {
+                names
+                    .contains(&k.trim().to_lowercase().as_str())
+                    .then_some(i)
+            });
+            let column = columns.next();
+            if columns.next().is_some() {
+                return Err(err);
+            }
+            Ok(column)
         };
-        let name = pos(&["name", "title", "nombre", "título"]);
-        let url = pos(&["url", "website", "sitio web"]).ok_or(err)?;
-        let usr = pos(&["username", "user name", "usuario", "nombre de usuario"]).ok_or(err)?;
-        let pass = pos(&["password", "contraseña"]).ok_or(err)?;
-        let note = pos(&["note", "notes", "notas", "nota"]);
-        let (mut added, mut skipped, mut disabled) = (0, 0, 0);
-        for row in csv.records() {
+        let name = pos(&["name", "title", "nombre", "título"])?;
+        let url = pos(&["url", "website", "sitio web"])?.ok_or(err)?;
+        let usr = pos(&["username", "user name", "usuario", "nombre de usuario"])?.ok_or(err)?;
+        let pass = pos(&["password", "contraseña"])?.ok_or(err)?;
+        let note = pos(&["note", "notes", "notas", "nota"])?;
+        let mut rows = Vec::new();
+        let mut skipped = 0;
+        for (i, row) in csv.records().enumerate() {
+            if i >= 10000 {
+                return Err("El CSV supera las 10 000 filas. Divídelo en archivos más pequeños.");
+            }
             let r = row.map_err(|_| err)?;
             let get = |idx| r.get(idx).unwrap_or("").trim_matches('\0');
             let mut x = Item {
@@ -482,11 +580,20 @@ impl Data {
                 history: vec![],
                 otp: String::new(),
             };
+            // CSV addresses must already be absolute. Never re-interpret a
+            // malformed scheme as a bare host in the manual editor.
+            let site = x
+                .urls
+                .get(..8)
+                .filter(|s| s.eq_ignore_ascii_case("https://"))
+                .filter(|_| !x.urls[8..].starts_with('/'))
+                .and_then(|_| origin(&x.urls).ok());
             if x.title.trim().is_empty() {
-                x.title = x.urls.clone();
+                x.title = site
+                    .clone()
+                    .unwrap_or_else(|| language.tr("Importadas").into());
             }
-            let invalid = !x.urls.is_empty() && origin(&x.urls).is_err();
-            if invalid {
+            if !x.urls.is_empty() && site.is_none() {
                 x.notes.push_str(&format!(
                     "\n{}: {}",
                     language.tr("URL sin autocompletar"),
@@ -494,26 +601,13 @@ impl Data {
                 ));
                 x.urls.clear();
             }
-            if x.validate().is_err()
-                || self.items.iter().any(|e| {
-                    !e.deleted
-                        && e.kind == "login"
-                        && e.user == x.user
-                        && e.urls == x.urls
-                        && e.password == x.password
-                        && e.title == x.title
-                })
-            {
-                skipped += 1;
-                continue;
-            }
-            self.save(x)?;
-            added += 1;
-            if invalid {
-                disabled += 1;
+            if x.validate().is_err() {
+                skipped += 1
+            } else {
+                rows.push(x)
             }
         }
-        Ok(json!({"added":added,"skipped":skipped,"disabled":disabled}))
+        Ok((rows, skipped))
     }
 }
 pub fn code(secret: &str, time: u64) -> Res<String> {
@@ -706,17 +800,47 @@ mod tests {
         );
     }
     #[test]
+    fn csv_rejects_shifted_fields_and_duplicate_aliases() {
+        for csv in [
+            "name,url,username,password\nn,https://example.org,secret\n",
+            "name,url,username,password\nn,https://example.org,a,b,c\n",
+            "username,password,url,usuario\na,b,https://example.org,c\n",
+            "url,username,PASSWORD, contraseña \nhttps://example.org,a,b,c\n",
+            "name,url,username,password,note,notes\nn,https://example.org,a,b,c,d\n",
+        ] {
+            assert!(Data::parse_csv(csv.as_bytes(), crate::preferences::Language::En).is_err());
+        }
+    }
+
+    #[test]
+    fn csv_never_reinterprets_an_ambiguous_scheme() {
+        let csv = b"url,username,password,note\nhttps:/example.org,alex,test,\nhttps:///example.org,b,test,\nHTTPS://example.org,c,\"a,b\",ok\n";
+        let (rows, skipped) = Data::parse_csv(csv, crate::preferences::Language::En).unwrap();
+        assert_eq!((rows.len(), skipped), (3, 0));
+        for row in &rows[..2] {
+            assert!(row.urls.is_empty() && row.notes.contains("example.org"));
+        }
+        assert!(rows[2].matches("https://example.org"));
+        assert_eq!(rows[2].password, "a,b");
+    }
+
+    #[test]
     fn csv_history() {
         let mut d = Data {
             minutes: 5,
+            passkeys: vec![],
             items: vec![],
             folders: vec![],
             owner: None,
         };
         let csv=b"name,url,username,password,note\nCuenta,https://example.org,A,abcd,hello\nCuenta,https://example.org,A,abcd,hello\nOtro,http://legacy.test,B,test,ok";
-        let report = d.import_csv(csv, crate::preferences::Language::En).unwrap();
+        let (rows, skipped) = Data::parse_csv(csv, crate::preferences::Language::En).unwrap();
+        assert_eq!(skipped, 0);
+        assert_eq!(rows.len(), 3);
+        for x in rows.into_iter().step_by(2) {
+            d.save(x).unwrap();
+        }
         assert_eq!(d.items[0].tag, "Imported");
-        assert_eq!(report, json!({"added":2,"skipped":1,"disabled":1}));
         assert!(d.items[1].urls.is_empty());
         for i in 0..9 {
             let mut x = d.items[0].clone();
@@ -805,6 +929,7 @@ impl Data {
 fn nested_folders() {
     let mut d = Data {
         minutes: 5,
+        passkeys: vec![],
         items: vec![],
         folders: vec![],
         owner: None,

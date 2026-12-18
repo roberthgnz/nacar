@@ -15,7 +15,7 @@ blocked = re.compile(
     r"(^|/)(?:target|node_modules|dist|Vista|testbed)/|"
     r"(^|/)(?:firebase\.local\.json|firebase-public\.json|\.firebaserc|"
     r"preferences\.json|nacar\.host\.json|\.env[^/]*)$|"
-    r"\.(?:nacar|csv|kdbx|exe|dll|zip|pem|pfx|p12|key|dmp|har|log)$",
+    r"\.(?:nacar|csv|kdbx|exe|dll|zip|msix|msixbundle|cer|pem|pfx|p12|key|dmp|har|log)$",
     re.I,
 )
 private = re.compile(
@@ -35,7 +35,11 @@ digest = hashlib.sha256(base64.b64decode(manifest["key"], validate=True)).hexdig
 extension_id = "".join(chr(ord("a") + int(c, 16)) for c in digest[:32])
 if f"chrome-extension://{extension_id}/" not in (ROOT / "src/lib.rs").read_text("utf-8"):
     errors.append("Extension and native host IDs disagree")
-if sorted(manifest["permissions"]) != ["activeTab", "nativeMessaging"]:
+if (sorted(manifest["permissions"]) != ["activeTab", "nativeMessaging", "storage"]
+        or manifest.get("optional_permissions") != ["privacy"]
+        or manifest.get("externally_connectable")
+        or manifest.get("web_accessible_resources")
+        or manifest.get("host_permissions")):
     errors.append("Review extension permissions")
 messages = []
 for lang in ("es", "en"):

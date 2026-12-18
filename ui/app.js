@@ -12,6 +12,9 @@ const esc = (s) =>
       ],
   );
 const paths = {
+  face: "M3 9V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v4m0 6v4a2 2 0 0 1-2 2h-4m-6 0H5a2 2 0 0 1-2-2v-4M8 9v1m8-1v1m-8 5q4 4 8 0",
+  usb: "M7 10h10v9a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3zM9 10V2h6v8M12 15v2",
+  passkey: "M5 6a4 4 0 1 0 8 0 4 4 0 0 0-8 0M2 21v-2q0-5 7-5h1M15 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0M18 15v7m0-3h3",
   light:
     "M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5",
   dark: "M20.7 14.4A9 9 0 0 1 9.6 3.3a9 9 0 1 0 11.1 11.1Z",
@@ -235,7 +238,12 @@ let dirty = false;
 dialog.addEventListener("input", (e) => {
   if (mode === "editor" && e.target.matches("[name]")) dirty = true;
 });
+let importReview=null;
 function clearModal() {
+  if(importReview){
+    call("cancelImport",{token:importReview.token}).catch(()=>{});
+    importReview=null;
+  }
   maskInputs();
   dirty = false;
   dialog.close();
@@ -245,6 +253,10 @@ function clearModal() {
   genID++;
 }
 function close() {
+  if (mode === "signRequest" && signRequest) {
+    call("declinePasskey", { token: signRequest.token }).catch(() => {});
+    signRequest = null;
+  }
   if (mode === "account") resetGoogle();
   if (mode === "editor" && dirty) {
     const warning = $("#discard");
@@ -275,7 +287,8 @@ function close() {
     request = null;
   }
   clearModal();
-  if (request && db) choose();
+  if (signRequest && db) showSignRequest();
+  else if (request && db) choose();
   else if (db) $("#q")?.focus();
   else $(".auth input")?.focus();
 }
@@ -300,6 +313,22 @@ dialog.addEventListener("cancel", (e) => {
   close();
 });
 window.receive = (m) => {
+  if (m.event === "browserUnlocked") {
+    apply(m.state);
+    return;
+  }
+  if (m.event === "migration") {
+    if(db && (!dialog.open || mode==="browser")) migrationGuide();
+    else toast(tr("Abre Navegador para iniciar la migración."));
+    return;
+  }
+  if (m.event === "passkey" || m.event === "passkeyExpired") {
+    signRequest = m.request || null;
+    if (!signRequest && mode === "signRequest") clearModal();
+    if (db) showSignRequest();
+    else if ($("#waiting")) $("#waiting").textContent = signRequest ? tr("Solicitud de ") + signRequest.rp : "";
+    return;
+  }
   if (m.event === "theme") {
     if (themeMode === "system") root.dataset.theme = m.theme;
     return;
@@ -342,6 +371,8 @@ window.receive = (m) => {
   else p.reject(Error(tr(m.error)));
 };
 function apply(s) {
+  security = {syncPending:s.syncPending,hello:s.hello,usb:s.usb,usbReady:s.usbReady,passkeys:s.passkeys,provider:s.provider};
+  signRequest = s.passkeyRequest || null;
   googleEnabled = s.googleEnabled === true;
   linked = !!s.linked;
   loginSeq++;
@@ -377,6 +408,7 @@ function apply(s) {
   const query = !s.selected && !s.folder && $("#q") ? $("#q").value : "";
   home(query);
   if (request) choose();
+  else if (signRequest) showSignRequest();
 }
 const input = (
   name,
@@ -420,6 +452,7 @@ function refreshGoogle() {
       (!googleEmail &&
         ((!!$("#unlock") && linked) ||
           (!!$("#accountChange") && !db?.googleEmail)));
+  document.querySelectorAll('[data-a="helloUnlock"],[data-a="usbUnlock"]').forEach(el => {el.disabled = signing || (linked && !googleEmail)});
   if ($("#create .hint span"))
     $("#create .hint span").textContent = googleEmail
       ? tr(
@@ -470,9 +503,10 @@ function auth(restore = false) {
   const create = !exists && !restore;
   main.innerHTML = `
  <section class="auth">${appearanceButton()}<div><div id="floatbuttons">${icon("mini", "panes", tr("Volver al gestor"))}${icon("min", "minus", tr("Minimizar"))}</div><div class="authIcon">${I("lock")}</div><div class="eyebrow">${create ? tr("Primeros pasos") : restore ? tr("Recuperación") : tr("Bóveda local")}</div><h1>${create ? tr("Crea tu bóveda") : restore ? tr("Restaura tu bóveda") : tr("Desbloquear bóveda")}</h1>
- <p>${create ? tr("Elige una frase maestra de al menos 14 caracteres. Prueba con cinco palabras al azar.") : restore && !googleEnabled ? tr("Usa la clave maestra de una copia local sin vincular.") : linked && !googleEnabled ? tr("Esta bóveda necesita la versión con Google y el proyecto Firebase original.") : restore ? tr("Si tu copia está vinculada, inicia sesión con Google. Usa la clave maestra de esa copia.") : linked ? tr("Confirma tu cuenta de Google y escribe tu clave maestra.") : tr("Escribe tu clave maestra para desbloquear Nácar.")}</p><p id="waiting">${request ? tr("Solicitud de ") + esc(request.site) : ""}</p>
+ <p>${create ? tr("Elige una frase maestra de al menos 14 caracteres. Prueba con cinco palabras al azar.") : restore && !googleEnabled ? tr("Usa la clave maestra de una copia local sin vincular.") : linked && !googleEnabled ? tr("Esta bóveda necesita la versión con Google y el proyecto Firebase original.") : restore ? tr("Si tu copia está vinculada, inicia sesión con Google. Usa la clave maestra de esa copia.") : linked ? tr("Confirma tu cuenta de Google y escribe tu clave maestra.") : tr("Escribe tu clave maestra para desbloquear Nácar.")}</p><p id="waiting">${request || signRequest ? tr("Solicitud de ") + esc(request?.site || signRequest.rp) : ""}</p>
  ${restore && exists ? `<div class="notice">${tr("Al elegir una copia válida se sustituirá la bóveda de este equipo. El archivo actual se conservará cifrado como anterior-… en la carpeta de datos.")}</div>` : ""}<form id="${create ? "create" : restore ? "restore" : "unlock"}" class="stack" autocomplete="off">
  ${googleEnabled && (linked || create || restore) ? `<div id="googleArea"></div>` : ""}
+ ${!create && !restore ? (security.hello ? btn("helloUnlock","Windows Hello","face") : "") + (security.usb === "quick" ? btn("usbUnlock",tr("Usar llave USB"),"usb") : security.usb === "strict" ? '<div class="notice">'+tr("Conecta una de las dos llaves registradas.")+'</div>' : "") : ""}
  ${input("pass", tr("Clave maestra"), create ? tr("Mínimo 14 caracteres") : tr("Tu clave maestra"), "", true, true)}
  ${create ? input("repeat", tr("Confirmar clave"), tr("Repite tu clave maestra"), "", true) + `<div class="hint">${I("info")}<span>${tr("Guárdala en un lugar seguro. Si la olvidas, no podremos recuperar tus datos.")}</span></div>` : ""}
  <div class="err" role="alert"></div><button class="pri">${create ? tr("Crear bóveda") : restore ? tr("Elegir copia cifrada") : tr("Desbloquear")}${I("arrow")}</button></form>
@@ -726,10 +760,20 @@ function choose() {
   const rows = request.ids
     .map((id) => db.items.find((x) => x.id === id))
     .filter(Boolean);
+  if (request.manage) {
+    const list=rows.map(x=>account(x,true).replace('data-a="fill"','data-a="manageBrowser"')).join("");
+    modal("ask",tr("Guardar o actualizar"),`<div class="stack">
+      <div class="siteName"><small>${tr("Comprueba el sitio antes de continuar")}</small><b dir="ltr">${esc(request.site)}</b></div>
+      <p>${tr("Escribe o genera la contraseña en Nácar. La extensión no lee lo que escribes.")}</p>
+      ${btn("manageBrowser",tr("Crear cuenta para este sitio"),"plus","pri")}
+      ${list ? '<p>'+tr("Actualizar una cuenta existente")+'</p>'+list : ""}
+      ${btn("close",tr("Cancelar"))}</div>`);
+    return;
+  }
   modal(
     "ask",
     tr("Autocompletar"),
-    `<div class="stack"><div><p>${tr("Comprueba el sitio antes de continuar")}</p><div class="site">${esc(request.site)}</div></div>${rows.length ? `<p>${tr("Elige una cuenta para enviar su usuario y contraseña a esta página.")}</p>${rows.map((x) => account(x, true)).join("")}` : `<p>${tr("No hay cuentas para este origen exacto. Añade una cuenta o edita los sitios de una existente.")}</p>${btn("fromBrowser", tr("Crear cuenta para este sitio"), "plus", "pri")}`}${btn("close", tr("Cancelar"))}</div>`,
+    `<div class="stack"><div><p>${tr("Comprueba el sitio antes de continuar")}</p><div class="site">${esc(request.site)}</div></div>${rows.length ? `<p>${request.usernameOnly ? tr("Solo se enviará el nombre de usuario.") : tr("Elige una cuenta para enviar su usuario y contraseña a esta página.")}</p>${rows.map((x) => account(x, true)).join("")}` : `<p>${tr("No hay cuentas para este origen exacto. Añade una cuenta o edita los sitios de una existente.")}</p>${btn("fromBrowser", tr("Crear cuenta para este sitio"), "plus", "pri")}`}${btn("close", tr("Cancelar"))}</div>`,
   );
 }
 const actions = (title = tr("Guardar")) =>
@@ -851,13 +895,96 @@ async function generate() {
       )
       .join("");
 }
+let security = {}, signRequest = null;
+const methodRow = (op, k, title, caption) =>
+  `<button type="button" class="methodRow" data-a="${op}">${I(k)}<span><b>${title}</b><small>${caption}</small></span>${I("arrow")}</button>`;
+function accessPanel() {
+  const active = security.hello ? tr("Activo en esta sesión") : tr("Usar PIN, huella o rostro");
+  const usb = security.usb === "strict" ? tr("Clave maestra y llave") :
+    security.usb === "quick" ? tr("Clave maestra o llave") : tr("Añadir una llave FIDO2");
+  const count = security.passkeys?.length || 0;
+  modal("access", tr("Acceso y passkeys"), `<div class="stack">
+    <div class="methodList">
+      ${methodRow("helloPanel","face","Windows Hello",security.usb === "strict" ? tr("Bloqueado por el modo estricto") : active)}
+      ${methodRow("usbPanel","usb",tr("Llaves de seguridad"),usb)}
+      ${methodRow("keysPanel","passkey",tr("Passkeys de sitios web"),count ? count + tr(" guardadas en esta bóveda") : tr("Configurar el proveedor de Windows"))}
+    </div>
+    ${btn("settings",tr("Volver a ajustes"),"","link")}
+  </div>`);
+}
+function guarded(op, title, description, submit, fields = "") {
+  modal("guarded", title, `<form id="${op}" class="stack" autocomplete="off">
+    <p>${description}</p>${fields}
+    ${input("pass",tr("Clave maestra"),"","",true,true)}
+    ${actions(submit)}</form>`);
+}
+function helloPanel() {
+  if (security.usb === "strict") {
+    modal("access", "Windows Hello", `<div class="stack"><p>${tr("El modo estricto requiere la llave física en cada apertura.")}</p>${btn("access",tr("Volver"))}</div>`);
+    return;
+  }
+  if (security.hello) {
+    guarded("disableHello","Windows Hello",tr("Se eliminará el acceso rápido de esta sesión."),tr("Desactivar"));
+    return;
+  }
+  guarded("enableHello","Windows Hello",
+    tr("Usa el PIN, la huella o el rostro al volver a abrir la bóveda. El acceso caduca tras 8 horas o al cerrar Nácar."),
+    tr("Activar ahora"),`<label class="safetyCheck"><input type="checkbox" name="confirm"/><span>${tr("Pedir Hello al editar, guardar cuentas, mostrar o copiar contraseñas y notas, autocompletar, revisar o importar CSV y guardar copias.")}</span></label>`);
+}
+function usbPanel() {
+  const choices = [
+    ["quick",tr("Acceso rápido"),tr("Usa tu clave maestra o una llave con verificación de usuario.")],
+    ["strict",tr("Modo estricto"),tr("Exige clave maestra y una de dos llaves registradas. Si pierdes las dos, perderás el acceso.")],
+  ];
+  if (security.usb !== "off") choices.push(["off",tr("Quitar las llaves"),tr("Volver a la protección por clave maestra.")]);
+  if (!security.usbReady) {
+    modal("access",tr("Llaves de seguridad"),`<p>${tr("Se necesita WebAuthn con PRF en Windows y una llave FIDO2 USB compatible.")}</p>`);
+    return;
+  }
+  guarded("setUsb",tr("Llaves de seguridad"),
+    tr("Prepara una copia cifrada. Windows pedirá registrar y verificar cada llave varias veces. Las copias anteriores mantienen el acceso anterior."),
+    tr("Continuar"),
+    `<div class="methodList">${choices.map(([value,title,info],i)=>`<label class="methodRow"><input type="radio" name="policy" value="${value}" required ${security.usb==="off"&&i===0?"checked":""}/><span><b>${title}</b><small>${info}</small></span></label>`).join("")}</div>
+    <div class="notice">${tr("Al cambiar de método se reemplazan las llaves registradas. La protección USB requiere esta versión de Nácar o una posterior.")}</div>`);
+}
+function keysPanel() {
+  const state = security.provider, stored = security.passkeys || [];
+  const registered = ["on","disabled"].includes(state);
+  const label = {
+    portable: tr("El proveedor requiere una edición MSIX firmada y de confianza. En la edición portátil puedes consultar y eliminar passkeys."),
+    unavailable: tr("Windows no pudo iniciar el proveedor. Reinicia Nácar."),
+    unsupported: tr("El proveedor necesita una versión actualizada de Windows 11 con WebAuthn 9."),
+    off: tr("Activa Nácar para crear y usar passkeys en Windows. Cada solicitud requiere tu aprobación y Windows Hello."),
+    disabled: tr("Activa Nácar en las opciones avanzadas de passkeys de Windows."),
+    on: tr("Nácar está activo en Windows. Confirma el dominio y la cuenta antes de aprobar."),
+  }[state];
+  modal("keys", tr("Passkeys de sitios web"),`<div class="stack">
+    <p>${label || ""}</p>
+    ${registered && security.syncPending ? '<div class="notice">'+tr("Actualiza las cuentas en Windows para que las sugerencias coincidan con esta bóveda.")+'</div>' : ""}
+    ${state==="off" ? btn("providerOn",tr("Registrar en Windows"),"passkey","pri") : ""}
+    ${registered ? btn("providerSettings",tr("Abrir opciones de Windows"),"open")+btn("providerSync",tr("Actualizar cuentas en Windows"),"refresh") : ""}
+    ${stored.length ? `<div class="methodList">${stored.map(c=>`<div class="methodRow">${I("passkey")}<span><b>${esc(c.rp)}</b><small>${esc(c.name)}</small></span>${icon("removePasskey","trash",tr("Eliminar"),`data-id="${esc(c.id)}"`)}</div>`).join("")}</div>` : ""}
+    ${registered ? btn("providerOff",tr("Desregistrar proveedor"),"","link") : ""}
+    ${btn("access",tr("Volver"),"","link")}
+  </div>`);
+}
+function showSignRequest() {
+  if (!signRequest || !db || dialog.open) return;
+  const {name,rp,accounts,error} = signRequest;
+  const title = name ? tr("Crear passkey") : tr("Usar passkey");
+  const choices = error ? `<p>${tr(error)}</p>` : name
+    ? `<p>${esc(name)}</p><p>${tr("La primera passkey actualiza el formato de la bóveda. Las versiones antiguas no podrán abrirla.")}</p>${btn("approvePasskey",tr("Crear con Windows Hello"),"face","pri")}`
+    : accounts.map(c=>`<button type="button" class="account" data-a="approvePasskey" data-id="${esc(c.id)}">${I("passkey")}<b>${esc(c.name)}</b></button>`).join("");
+  modal("signRequest",title,`<div class="stack"><div class="siteName"><small>${tr("Dominio solicitado")}</small><b dir="ltr">${esc(rp)}</b></div>${choices}${btn("close",tr("Cancelar"),"","sec")}</div>`);
+}
+
 function settings() {
   modal(
     "settings",
     tr("Ajustes"),
     `<div class="stack"><div class="panel">${appearanceRows()}${db.googleEmail ? `<div class="part"><small>${tr("Cuenta de Google")}</small><span class="cut">${esc(db.googleEmail)}</span></div>` : ""}<div class="spread part"><div><b>${tr("Bloqueo automático")}</b><p>${tr("Sin actividad en Nácar")}</p></div><select id="minutes" aria-label="${tr("Minutos")}">${[1, 2, 5, 10, 15, 30].map((n) => `<option value="${n}" ${n === db.minutes ? "selected" : ""}>${n} min</option>`).join("")}</select></div><div class="spread part"><b>${tr("Portapapeles")}</b><small>${tr("Borrado en 25 s")}</small></div></div>
- ${!googleEnabled ? "" : btn("account", db.googleEmail ? tr("Desvincular Google") : tr("Vincular Google"), "shield")}${btn("rotate", tr("Cambiar clave maestra"), "key")}${btn("backup", tr("Guardar copia cifrada"), "download")}${btn("import", tr("Importar desde CSV"), "up")}${btn("folder", tr("Abrir carpeta de datos"), "folder")}
- <p>${tr("La bóveda se guarda en este equipo. Conserva una copia cifrada fuera del PC. Puedes restaurarla desde la pantalla de bloqueo.")}</p><small>Nácar 1.2.1 · Windows x64</small></div>`,
+ ${preview ? "" : btn("access",tr("Acceso y passkeys"),"passkey")+btn("browser",tr("Navegador"),"globe")}${!googleEnabled ? "" : btn("account", db.googleEmail ? tr("Desvincular Google") : tr("Vincular Google"), "shield")}${btn("rotate", tr("Cambiar clave maestra"), "key")}${btn("backup", tr("Guardar copia cifrada"), "download")}${btn("import", tr("Importar desde CSV"), "up")}${btn("folder", tr("Abrir carpeta de datos"), "folder")}
+ <p>${tr("La bóveda se guarda en este equipo. Conserva una copia cifrada fuera del PC. Puedes restaurarla desde la pantalla de bloqueo.")}</p><small>Nácar 2.0 · Beta 2 · Windows x64</small></div>`,
   );
   $("#minutes").onchange = async (e) => {
     try {
@@ -868,12 +995,80 @@ function settings() {
     }
   };
 }
-function browser() {
+function migrationGuide(){
+  modal("migration",tr("Migrar contraseñas"),`<div class="stack">
+    <div class="siteName"><small>Google Password Manager · Microsoft Edge · Brave</small><b>${tr("Importar desde CSV")}</b></div>
+    <ol class="guide"><li>${tr("En el gestor del navegador, abre Configuración y exporta las contraseñas.")}</li>
+    <li>${tr("Elige el archivo en Nácar. Revisa los duplicados y decide cómo resolver cada conflicto.")}</li>
+    <li>${tr("Verifica las cuentas y elimina el CSV. Si pausaste el autocompletado, vuelve a elegir tu modo en la extensión.")}</li></ol>
+    <div class="notice">${tr("El CSV contiene contraseñas en texto claro. Evita las carpetas sincronizadas. No se importan passkeys.")}</div>
+    <div class="actions">${btn("close",tr("Cancelar"))}${btn("csv",tr("Elegir archivo"),"folder","pri")}</div></div>`);
+}
+function reviewImport(plan){
+  importReview=plan;
+  const choices=plan.conflicts.map(()=>"keep");
+  let page=0;
+  const draw=()=>{
+    const pageSize=4;
+    const first=page*pageSize;
+    const rows=plan.conflicts.slice(first,first+pageSize).map((x,i)=>`
+      <label class="resolve"><span><b dir="ltr">${esc(x.site||tr("Sin sitio HTTPS"))}</b><small dir="auto">${esc(x.user||tr("Sin usuario"))}</small></span>
+        <select data-row="${first+i}">
+          <option value="keep">${tr("Omitir")}</option>
+          <option value="add">${tr("Añadir aparte")}</option>
+          ${x.update?'<option value="update">'+tr("Actualizar clave")+'</option>':""}
+        </select></label>`).join("");
+    modal("review",tr("Revisar importación"),`<div class="stack">
+      <div class="importCounts">${[[plan.added,tr("Nuevas")],[plan.duplicates,tr("Duplicadas")],[plan.conflicts.length,tr("Conflictos")],[plan.skipped,tr("No válidas")]].map(([n,k])=>'<span><b>'+n+'</b>'+k+'</span>').join("")}</div>
+      ${plan.disabled?'<p>'+plan.disabled+' '+tr("sin autocompletar por URL no válida o sin HTTPS.")+'</p>':""}
+      ${rows?`<p>${tr("Los conflictos se omiten por defecto. Actualizar cambia solo la contraseña y conserva el historial.")}</p><div class="methodList">${rows}</div>`:""}
+      ${plan.conflicts.length>pageSize?`<div class="spread"><button type="button" id="prev" ${page===0?"disabled":""}>${tr("Anterior")}</button><small>${page+1} / ${Math.ceil(plan.conflicts.length/pageSize)}</small><button type="button" id="next" ${first+pageSize>=plan.conflicts.length?"disabled":""}>${tr("Siguiente")}</button></div>`:""}
+      <div class="actions">${btn("close",tr("Cancelar"))}${btn("applyImport",tr("Importar"),"up","pri")}</div></div>`);
+    const applyButton=$('[data-a="applyImport"]');
+    const sync=()=>{
+      const count=plan.added+choices.filter(x=>x!=="keep").length;
+      applyButton.disabled=count===0;
+      applyButton.textContent=tr("Importar")+" ("+count+")";
+    };
+    dialog.querySelectorAll("select[data-row]").forEach(el=>{
+      el.value=choices[el.dataset.row];
+      el.onchange=()=>{choices[el.dataset.row]=el.value;sync()};
+    });
+    sync();
+    if($("#prev"))$("#prev").onclick=()=>{page--;draw()};
+    if($("#next"))$("#next").onclick=()=>{page++;draw()};
+  };
+  plan.decisions=choices;
+  draw();
+}
+function browser(){
+  modal("browser",tr("Navegador"),`<div class="stack">
+    <div class="spread"><div class="statusLine ${connected?"":"inactive"}">${I(connected?"check":"globe")} ${connected?tr("Conector activo en Windows"):tr("Conector inactivo")}</div>
+    ${connected?btn("disable",tr("Desactivar"),"","link"):btn("register",tr("Activar conector de Windows"),"","pri")}</div>
+    <div class="methodList">
+      ${methodRow("browserSetup","globe",tr("Instalar la extensión"),"Chrome · Edge · Brave")}
+      ${methodRow("browserModes","settings",tr("Modo del navegador"),tr("Coexistencia por defecto. Se elige en cada perfil."))}
+      ${methodRow("import","up",tr("Migrar contraseñas"),tr("Revisar el CSV y resolver duplicados"))}
+    </div>
+    <p>${tr("Elige una cuenta junto al campo y confirma el sitio en Nácar. Windows Hello estará disponible si lo activaste en esta sesión.")}</p>
+    ${btn("access",tr("Acceso y passkeys"),"face","link")}
+  </div>`);
+}
+function browserModes(){
+  modal("browserModes",tr("Modo del navegador"),`<div class="stack">
+    <p>${tr("En tu navegador, haz clic derecho en el icono de Nácar y elige Opciones. También puedes abrir Preferencias de Nácar desde el desplegable.")}</p>
+    <div class="methodList">
+    <div class="methodRow">${I("globe")}<span><b>${tr("Coexistencia")}</b><small>${tr("Mantiene el gestor del navegador. Es la opción inicial.")}</small></span></div>
+    <div class="methodRow">${I("key")}<span><b>${tr("Nácar como principal")}</b><small>${tr("Con tu permiso, sustituye los avisos de guardado. Las sugerencias del navegador pueden seguir apareciendo.")}</small></span></div>
+    ${methodRow("import","up",tr("Migración"),tr("Pausa el autocompletado desde las opciones de la extensión e importa un CSV en Nácar."))}
+    </div>${btn("browser",tr("Volver"))}</div>`);
+}
+function browserSetup() {
   modal(
     "browser",
     tr("Autocompletar en el navegador"),
     connected
-      ? `<div class="stack"><div class="statusLine">${I("check")} ${tr("Conector activo en Windows")}</div><div class="browserTabs tabs">${["Chrome", "Edge", "Brave"].map((n, i) => `<button data-a="browserTab" data-i="${i}" aria-pressed="${i === 0}">${n}</button>`).join("")}</div><ol><li>${tr("Abre")} <b id="page">chrome://extensions</b> ${tr("y activa el modo de desarrollador.")}</li><li>${tr("Elige")} <b>${tr("Cargar descomprimida")}</b> ${tr("y selecciona la carpeta")} <b>extension</b>.</li><li>${tr("Recarga el sitio HTTPS y pulsa Nácar junto al campo de contraseña. Elige la cuenta en esta aplicación.")}</li></ol>${btn("extFolder", tr("Mostrar carpeta de la extensión"), "folder", "pri")}${btn("disable", tr("Desactivar conector"), "", "link")}</div>`
+      ? `<div class="stack"><div class="statusLine">${I("check")} ${tr("Conector activo en Windows")}</div><div class="browserTabs tabs">${["Chrome", "Edge", "Brave"].map((n, i) => `<button data-a="browserTab" data-i="${i}" aria-pressed="${i === 0}">${n}</button>`).join("")}</div><ol><li>${tr("Abre")} <b id="page">chrome://extensions</b> ${tr("y activa el modo de desarrollador.")}</li><li>${tr("Elige")} <b>${tr("Cargar descomprimida")}</b> ${tr("y selecciona la carpeta")} <b>extension</b>.</li><li>${tr("Recarga el sitio HTTPS. Pulsa Nácar junto al campo, elige una cuenta y confirma el sitio en la app.")}</li></ol>${btn("extFolder", tr("Mostrar carpeta de la extensión"), "folder", "pri")}${btn("disable", tr("Desactivar conector"), "", "link")}</div>`
       : `<div class="stack"><p>${tr("Conecta Chrome, Edge o Brave para completar inicios de sesión con la cuenta que elijas en Nácar.")}</p><div class="notice">${tr("Primero se registrará el conector en tu usuario de Windows. Después tendrás que cargar la extensión en tu navegador.")}</div>${btn("register", tr("Activar conector de Windows"), "", "pri")}</div>`,
   );
 }
@@ -1006,6 +1201,16 @@ async function act(b) {
     case "add":
       editor(k || "login");
       break;
+    case "manageBrowser": {
+      if(!request?.manage)break;
+      const x=await call(a,{token:request.token,id:b.dataset.id||""});
+      request=null;
+      if(db) {
+        editor("login",x);
+        dialog.querySelector(x.id?'[name=password]':'[name=user]').focus();
+      }
+      break;
+    }
     case "fromBrowser": {
       let urls = request.site;
       await call("cancel", { token: request.token });
@@ -1049,7 +1254,10 @@ async function act(b) {
         break;
       }
       const v = await call("secret", { id, field, index: +index });
-      if (!el.isConnected) return;
+      // A delayed reply (including a native Hello prompt) must not reveal a
+      // secret behind another window, dialog or account.
+      if (!el.isConnected || dialog.open || !document.hasFocus() ||
+          document.visibilityState !== "visible" || current()?.id !== id) return;
       maskDetail();
       el.dataset.shown = "1";
       el.textContent = v;
@@ -1107,6 +1315,51 @@ async function act(b) {
       break;
     case "appearance":
       return appearance();
+    case "access":
+      accessPanel();
+      break;
+    case "helloPanel":
+      helloPanel();
+      break;
+    case "usbPanel":
+      usbPanel();
+      break;
+    case "keysPanel":
+      apply(await call("status"));
+      if (db && !signRequest) keysPanel();
+      break;
+    case "helloUnlock":
+    case "usbUnlock":
+      maskInputs();
+      if ($("#unlock [name=pass]")) $("#unlock [name=pass]").value = "";
+      apply(await call(a));
+      break;
+    case "providerSync":
+    case "providerOn":
+    case "providerOff":
+      guarded(a, tr("Proveedor de Windows"), a !== "providerOff"
+        ? tr("Windows conservará dominios, nombres e identificadores de cuenta para mostrar sugerencias. Las claves privadas permanecen cifradas en Nácar.")
+        : tr("Windows dejará de ofrecer Nácar. Las passkeys se conservarán en la bóveda."), tr("Continuar"));
+      break;
+    case "providerSettings":
+      await call(a);
+      break;
+    case "removePasskey": {
+      const credential = security.passkeys.find(c=>c.id === b.dataset.id);
+      if (credential) guarded("deletePasskey",tr("Eliminar passkey"),esc(credential.rp)+" · "+esc(credential.name)+"<br>"+tr("Comprueba que tienes otra forma de iniciar sesión en el sitio antes de eliminar esta passkey."),tr("Eliminar"),`<input type="hidden" name="id" value="${esc(credential.id)}">`);
+      break;
+    }
+    case "approvePasskey": {
+      if (!signRequest?.token || mode!=="signRequest") break;
+      try {
+        apply(await call(a,{token:signRequest.token,id:b.dataset.id || ""}));
+        toast(security.syncPending ? tr("Actualiza las cuentas en Windows para que las sugerencias coincidan con esta bóveda.") : tr("Solicitud de passkey completada"));
+      } catch(error) {
+        apply(await call("status"));
+        throw error;
+      }
+      break;
+    }
     case "settings":
       settings();
       break;
@@ -1123,7 +1376,7 @@ async function act(b) {
       modal(
         "rotate",
         tr("Cambiar clave maestra"),
-        `<form class="stack" id="rotate" autocomplete="off">${input("old", tr("Clave actual"), "", "", true, true)}${input("pass", tr("Nueva clave"), tr("Mínimo 14 caracteres"), "", true)}${input("repeat", tr("Confirmar clave"), "", "", true)}<p>${tr("Las copias anteriores conservan la clave con la que se crearon.")}</p>${actions(tr("Cambiar clave"))}</form>`,
+        `<form class="stack" id="rotate" autocomplete="off">${security.usb && security.usb !== "off" ? `<div class="notice">${tr("Vuelve a registrar las llaves al cambiar la clave.")}</div>` : ""}${input("old", tr("Clave actual"), "", "", true, true)}${input("pass", tr("Nueva clave"), tr("Mínimo 14 caracteres"), "", true)}${input("repeat", tr("Confirmar clave"), "", "", true)}<p>${tr("Las copias anteriores conservan la clave con la que se crearon.")}</p>${actions(tr("Cambiar clave"))}</form>`,
       );
       break;
     case "backup":
@@ -1132,24 +1385,32 @@ async function act(b) {
       toast(tr("Copia cifrada guardada"));
       break;
     case "import":
-      confirmAction(
-        "csv",
-        tr("Importar contraseñas"),
-        tr(
-          "Usa un CSV UTF-8 de Chrome o Edge con columnas name, url, username, password y note. El archivo original contiene tus claves en texto claro. Elimínalo cuando verifiques la importación.",
-        ),
-        tr("Elegir archivo"),
-      );
+      migrationGuide();
+      break;
+    case "browserSetup":
+      browserSetup();
+      break;
+    case "browserModes":
+      browserModes();
       break;
     case "csv": {
-      let s = await call("import");
+      const plan=await call("previewImport");
+      if(db && mode==="migration")reviewImport(plan);
+      else await call("cancelImport",{token:plan.token});
+      break;
+    }
+    case "applyImport": {
+      if(!importReview || mode!=="review")break;
+      const s=await call(a,{token:importReview.token,decisions:importReview.decisions});
+      importReview=null;
       apply(s);
-      let r = s.report;
-      modal(
-        "report",
-        tr("Resultado de la importación"),
-        `<div class="stack"><p>${r.added} ${tr("añadidas ·")} ${r.skipped} ${tr("omitidas por duplicación o datos no válidos ·")} ${r.disabled} ${tr("sin autocompletar por URL no válida o sin HTTPS.")}</p>${btn("close", tr("Entendido"), "", "pri")}</div>`,
-      );
+      const r=s.report;
+      if(request||signRequest){toast(tr("Importación terminada"));break}
+      modal("report",tr("Resultado de la importación"),`<div class="stack">
+        <p>${r.added} ${tr("añadidas ·")} ${r.updated} ${tr("actualizadas ·")} ${r.skipped} ${tr("omitidas")}</p>
+        ${r.disabled?'<p>'+r.disabled+' '+tr("sin autocompletar por URL no válida o sin HTTPS.")+'</p>':""}
+        <div class="notice">${tr("Comprueba las cuentas y elimina el CSV en texto claro.")}</div>
+        ${btn("close",tr("Entendido"),"","pri")}</div>`);
       break;
     }
     case "erase":
@@ -1204,6 +1465,9 @@ document.addEventListener("submit", async (e) => {
     if (["create", "rotate"].includes(op) && x.pass !== x.repeat)
       throw Error(tr("Las claves no coinciden."));
     delete x.repeat;
+    if (["enableHello","disableHello","setUsb","deletePasskey","providerOn","providerOff","providerSync"].includes(op) && !x.pass)
+      throw Error(tr("Escribe tu clave maestra."));
+    if (op === "enableHello") x.confirm = !!x.confirm;
     if (op === "accountChange") x.unlink = !!db.googleEmail;
     if (op === "create") x.google = !!googleEmail;
     if (op === "restore") x.archive = exists;
@@ -1236,8 +1500,19 @@ document.addEventListener("submit", async (e) => {
         );
       }
     }
-    let result = await call(op, op === "save" ? { item: x } : x);
+    const operation = call(op, op === "save" ? { item: x } : x);
+    if (["enableHello","disableHello","setUsb","deletePasskey","providerOn","providerOff","providerSync","create","unlock","restore","rotate","accountChange"].includes(op)) {
+      maskInputs();
+      for (const field of form.querySelectorAll('input[type="password"]')) field.value = "";
+      delete x.pass;
+      delete x.old;
+    }
+    let result = await operation;
     apply(result);
+    if (db && !signRequest && ["enableHello","disableHello","setUsb"].includes(op)) accessPanel();
+    if (db && !signRequest && ["deletePasskey","providerOn","providerOff","providerSync"].includes(op)) keysPanel();
+    if (op === "providerSync") toast(tr("Cuentas actualizadas"));
+    if (op === "restore" && security.syncPending) toast(tr("Actualiza las cuentas en Windows para que las sugerencias coincidan con esta bóveda."));
     if (op === "accountChange")
       toast(x.unlink ? tr("Cuenta desvinculada") : tr("Cuenta vinculada"));
     if (op === "save" || op === "rotate") toast(tr("Cambios guardados"));
