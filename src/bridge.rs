@@ -77,7 +77,7 @@ async fn handle(mut s: NamedPipeServer, proxy: EventLoopProxy<Msg>) -> io::Resul
     let (tx, rx) = oneshot::channel();
     let ask = Request {
         origin: site.into(),
-        token: uid(),
+        token: uid().map_err(io::Error::other)?,
         tx,
         start: std::time::Instant::now(),
     };
