@@ -20,7 +20,7 @@ The master passphrase is encoded as UTF-8. [Argon2id](https://www.rfc-editor.org
 
 Saves compare the current file digest to the previously opened version and sync a temporary encrypted file before replacement. Backups and archives remain separate files. There is no remote escrow, recovery service or rollback protection.
 
-## Access and passkeys in 2.0.0-beta.3
+## Access and passkeys in 2.0.0-beta.4
 
 Back up the existing vault before testing. Both builds use the same local data path. Opening a vault does not migrate it. Ordinary edits preserve V1 or V2 until USB enrollment or the first stored passkey. Older readers cannot open V3 or V4. Keep a working copy of the old application and the corresponding encrypted backup. A legacy Google binding without a project ID must be removed with the original build before migration.
 

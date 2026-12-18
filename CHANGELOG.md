@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.0-beta.4
+
+- Keep the beta.3 vault formats, six-digit TOTP codes and 30-second time steps. Check the updated HMAC and SHA-1 implementation against RFC test vectors.
+- Use Windows system randomness through rand 0.10. Cancel operations when randomness is unavailable, including Hello setup, FIDO2 challenges, passkey registration, browser approvals and CSV previews.
+- Reject biased password samples and invalid P-256 scalars. Cover failed random draws and independent WebAuthn challenges in automated tests.
+- Update Windows bindings and pin the same checkout, Node and Python actions as the stable branch. Extension and MSIX versions advance to 1.99.0.4.
+
 ## 2.0.0-beta.3
 
 First public Windows prerelease of the 2.0 series. It includes the beta.1 and beta.2 changes listed below.

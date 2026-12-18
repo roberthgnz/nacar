@@ -43,7 +43,7 @@ impl Plan {
     pub fn preview(v: &Vault, b: &[u8], lang: Language) -> Res<Self> {
         let (rows, skipped) = Data::parse_csv(b, lang)?;
         let mut plan = Self {
-            token: uid(),
+            token: uid()?,
             digest: v.digest(),
             additions: vec![],
             conflicts: vec![],

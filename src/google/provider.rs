@@ -138,7 +138,7 @@ fn serve(
     let server = Server::http("127.0.0.1:0")
         .map_err(|_| "No se pudo abrir la conexión local para Google.")?;
     let host = server.server_addr().to_string();
-    let state = uid() + &uid();
+    let state = uid()? + &uid()?;
     let html =
         prefs.render(include_str!("../../google-ui/index.html")).replace("@LOGO@", include_str!("../../ui/logo.svg"))
         .replace("@TITLE@",prefs.language.tr("Acceso con Google"))

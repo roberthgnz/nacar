@@ -499,7 +499,7 @@ mod tests {
     use super::*;
     #[test]
     fn cng_verifies_platform_signatures_and_rejects_modified_data() {
-        let key = SigningKey::random(&mut OsRng);
+        let key = signing_key(random_key).unwrap();
         let point = key.verifying_key().to_encoded_point(false);
         let mut blob = BCRYPT_ECDSA_PUBLIC_P256_MAGIC.to_le_bytes().to_vec();
         blob.extend(32u32.to_le_bytes());

@@ -312,6 +312,7 @@
   "CSV no válido. Usa UTF-8 y columnas name, url, username, password y note (opcional).": "Invalid CSV. Use UTF-8 and the columns name, url, username, password and optionally note.",
   "La clave TOTP debe ser Base32 de al menos 16 símbolos.": "The TOTP key must use Base32 and contain at least 16 characters.",
   "Longitud incorrecta.": "Invalid length.",
+  "Windows no pudo generar datos aleatorios seguros. Inténtalo de nuevo.": "Windows could not generate secure random data. Please try again.",
   "Usa nombres de carpeta separados por / y un máximo de 12 niveles.": "Separate folder names with / and use up to 12 levels.",
   "Vacía primero la carpeta, incluidas las entradas de la papelera y las subcarpetas.": "Empty the folder first, including subfolders and items in the trash.",
   "Escribe una ruta nueva y válida.": "Enter a valid new path.",

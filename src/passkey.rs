@@ -2,10 +2,9 @@
 //! The webview receives account labels and random IDs, never a signing primitive.
 mod native;
 mod server;
-use crate::vault::{Res, Vault, random};
+use crate::vault::{Key, Res, Vault, random, random_key};
 pub use native::{packaged, register, state, sync};
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
-use rand::rngs::OsRng;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 pub use server::{UNLOCKED, listen};
@@ -99,15 +98,27 @@ fn auth(rp: &str, make: bool) -> Vec<u8> {
     data.extend([0u8; 4]);
     data
 }
+// p256 uses an older, infallible RNG interface. Let it validate each fresh
+// 32-byte scalar directly. Never reduce invalid input or fall back on failure.
+fn signing_key(mut draw: impl FnMut() -> Res<Key>) -> Res<SigningKey> {
+    for _ in 0..8 {
+        let candidate = draw()?;
+        if let Ok(key) = SigningKey::from_slice(&candidate[..]) {
+            return Ok(key);
+        }
+    }
+    Err(ERROR)
+}
 fn create(rp: &str, user: &[u8], name: &str) -> Res<(Credential, Vec<u8>)> {
     if !valid_rp(rp) || !valid_user(name, user) {
         return Err(ERROR);
     }
-    let key = SigningKey::random(&mut OsRng);
+    let id = random()?;
+    let key = signing_key(random_key)?;
     let point = key.verifying_key().to_encoded_point(false);
     let mut secret = key.to_bytes();
     let cred = Credential {
-        id: random(),
+        id,
         rp: rp.into(),
         name: name.into(),
         user: user.to_vec(),
@@ -238,6 +249,30 @@ mod tests {
     use super::*;
     use p256::ecdsa::{VerifyingKey, signature::Verifier};
     #[test]
+    fn signing_keys_reject_invalid_scalars_and_propagate_rng_errors() {
+        let mut calls = 0;
+        let key = signing_key(|| {
+            calls += 1;
+            match calls {
+                1 => Ok(Key::default()),
+                2 => Ok([0xff; 32].into()),
+                _ => Err("random source unavailable"),
+            }
+        });
+        assert!(matches!(key, Err("random source unavailable")));
+        assert_eq!(calls, 3);
+        assert!(signing_key(|| Ok(Key::default())).is_err());
+    }
+
+    #[test]
+    fn each_registration_has_an_independent_id_and_verification_key() {
+        let (first, a) = create("example.org", b"user", "sample").unwrap();
+        let (second, b) = create("example.org", b"user", "sample").unwrap();
+        assert_ne!(first.id, second.id);
+        assert_ne!(a[87..], b[87..]);
+    }
+
+    #[test]
     fn exact_rp_allow_exclude_and_signature() {
         let (c, auth) = create("example.org", b"user", "sample").unwrap();
         assert_eq!(auth.len(), 164);
@@ -245,7 +280,7 @@ mod tests {
         point.extend(&auth[97..129]);
         point.extend(&auth[132..164]);
         let key = VerifyingKey::from_sec1_bytes(&point).unwrap();
-        let hash = random::<32>();
+        let hash = random::<32>().unwrap();
         let (mut data, sig) = c.signed(&hash).unwrap();
         assert_eq!(data[32] & 5, 5);
         let sig = Signature::from_der(&sig).unwrap();

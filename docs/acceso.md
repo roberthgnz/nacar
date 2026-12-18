@@ -1,4 +1,4 @@
-# Nácar 2.0.0-beta.3 para Windows
+# Nácar 2.0.0-beta.4 para Windows
 
 Abre **Ajustes → Acceso y passkeys**. El ZIP permite probar Windows Hello y llaves de seguridad USB. La integración con el selector de passkeys de Windows necesita una edición instalada con identidad de paquete y firma de confianza.
 

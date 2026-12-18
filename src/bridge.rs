@@ -80,7 +80,7 @@ async fn handle(mut s: NamedPipeServer, proxy: EventLoopProxy<Msg>) -> io::Resul
         wire,
         selected: None,
         revision: None,
-        token: uid(),
+        token: uid().map_err(io::Error::other)?,
         tx,
         start: std::time::Instant::now(),
     };

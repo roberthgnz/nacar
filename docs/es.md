@@ -1,10 +1,14 @@
 # Nácar para Windows
 
-[Descargar la beta para Windows](https://github.com/roberthgnz/nacar/releases/tag/v2.0.0-beta.3) · [Versión estable](https://github.com/roberthgnz/nacar/releases/latest) · [Guía técnica](design.md) · [Informar de una vulnerabilidad en privado](https://github.com/roberthgnz/nacar/security/advisories/new)
+[Descargar la beta para Windows](https://github.com/roberthgnz/nacar/releases/tag/v2.0.0-beta.4) · [Versión estable](https://github.com/roberthgnz/nacar/releases/latest) · [Guía técnica](design.md) · [Informar de una vulnerabilidad en privado](https://github.com/roberthgnz/nacar/security/advisories/new)
 
-Esta guía corresponde a Nácar 2.0.0-beta.3. Consulta la [guía de Windows Hello, llaves USB y passkeys](acceso.md) antes de migrar. Guarda una copia cifrada en otro dispositivo. La primera passkey o el registro de una llave USB cambia el formato y la versión 1.2.1 ya no podrá abrir ese archivo.
+Esta guía corresponde a Nácar 2.0.0-beta.4. Consulta la [guía de Windows Hello, llaves USB y passkeys](acceso.md) antes de migrar. Guarda una copia cifrada en otro dispositivo. La primera passkey o el registro de una llave USB cambia el formato y la versión 1.2.1 ya no podrá abrir ese archivo.
 
 La beta para Windows x64 se distribuye sin firma de código y sin auditoría de seguridad independiente. Empieza con datos ficticios. Conserva una copia independiente y comprueba la restauración antes de usarla con información importante.
+
+## Actualizar desde la beta.3
+
+Haz una copia cifrada y comprueba que puedes restaurarla. Cierra Nácar y extrae el ZIP completo en una carpeta privada nueva. Si usas el autocompletado, activa el conector de esta copia, carga la extensión de la carpeta nueva y recarga las pestañas. La beta.4 conserva los formatos de bóveda y los códigos TOTP de la beta.3. No hace falta volver a registrar las llaves USB.
 
 ## Preparar tu bóveda
 
@@ -15,7 +19,7 @@ La beta para Windows x64 se distribuye sin firma de código y sin auditoría de 
 5. Abre **Ajustes → Guardar copia cifrada**. Guárdala en otro dispositivo. Para restaurar, bloquea con **Ctrl+L** y elige **Restaurar una copia**. La aplicación valida la copia antes de sustituir la bóveda y archiva el fichero anterior. No se fusionan los datos.
 
 ```powershell
-Get-FileHash .\Nacar-v2.0.0-beta.3-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Nacar-v2.0.0-beta.4-windows-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 

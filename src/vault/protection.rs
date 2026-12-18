@@ -224,11 +224,11 @@ impl Protection {
             return Ok((Self::default(), master));
         }
         let strict = mode == Mode::Strict;
-        let dek = Zeroizing::new(random::<32>());
+        let dek = random_key()?;
         let seal = |id, secret: Option<&Key>| -> Res<Slot> {
             let mut slot = Slot {
                 id,
-                nonce: random(),
+                nonce: random()?,
                 wrapped: vec![],
             };
             slot.wrapped = slot
@@ -345,7 +345,7 @@ mod tests {
             json!({"title":"kept through migration","kind":"note","notes":"private"}),
         )
         .unwrap();
-        item.id = uid();
+        item.id = uid().unwrap();
         let mut data = v.data.clone();
         data.items.push(item);
         v.commit(&path, data).unwrap();

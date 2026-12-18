@@ -1,6 +1,6 @@
 //! Windows Hello quick unlock. Only the wrapped key lives through a soft lock.
 //! CNG owns the non-exportable RSA key. No master password or cache on disk.
-use crate::vault::{Key, Res, random};
+use crate::vault::{Key, Res, random, random_key};
 use chacha20poly1305::{
     XChaCha20Poly1305, XNonce,
     aead::{Aead, KeyInit, Payload},
@@ -183,9 +183,9 @@ pub struct Session {
 }
 impl Session {
     pub fn enable(hwnd: HWND, secret: &Key, confirm: bool) -> Res<Self> {
-        let session_key = Zeroizing::new(random::<32>());
+        let session_key = random_key()?;
+        let nonce = random()?;
         let envelope = Handle::acquire(hwnd, true)?.apply(true, &session_key[..])?;
-        let nonce = random();
         let cipher = XChaCha20Poly1305::new((&*session_key).into());
         let sealed = Zeroizing::new(
             cipher
@@ -253,7 +253,7 @@ mod tests {
     #[test]
     #[ignore = "Interactive Windows Hello enrollment with a synthetic key"]
     fn interactive_session() {
-        let key = zeroize::Zeroizing::new(crate::vault::random::<32>());
+        let key = crate::vault::random_key().unwrap();
         let owner = crate::win::TestWindow::new();
         let session = super::Session::enable(owner.0, &key, true).expect("enable Hello");
         session.verify(owner.0, &key).expect("unlock through Hello");

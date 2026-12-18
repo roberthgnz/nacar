@@ -93,7 +93,7 @@ impl Plugin_Impl {
             op,
             encoded,
             tx: r.tx,
-            token: crate::vault::uid(),
+            token: crate::vault::uid()?,
             start: Instant::now(),
             cancelled: cancelled.clone(),
             reply,

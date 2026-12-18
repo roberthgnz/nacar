@@ -94,7 +94,7 @@ fn masked(user: &str) -> String {
     format!("{prefix}•••{suffix}")
 }
 impl Choices {
-    fn new(w: &Wire, v: Option<&Vault>, hello: bool) -> (Self, Value) {
+    fn new(w: &Wire, v: Option<&Vault>, hello: bool) -> Res<(Self, Value)> {
         let mut menu = Self {
             at: Instant::now(),
             site: w.site.clone(),
@@ -111,17 +111,17 @@ impl Choices {
                     result["more"] = json!(true);
                     break;
                 }
-                let code = uid();
+                let code = uid()?;
                 rows.push(json!({"code":code,"label":masked(&x.user)}));
                 menu.handles.push((code, x.id.clone()));
             }
             result["accounts"] = json!(rows);
         } else if hello {
-            let code = uid();
+            let code = uid()?;
             result["hello"] = json!(code);
             menu.handles.push((code, String::new()));
         }
-        (menu, result)
+        Ok((menu, result))
     }
     pub fn expired(&self) -> bool {
         self.at.elapsed() >= Duration::from_secs(30)
@@ -148,7 +148,10 @@ impl App {
         let hello = self.hello.as_ref().is_some_and(|s| s.live())
             && !Vault::linked(&self.path)
             && Vault::usb_mode(&self.path) != "strict";
-        let (menu, reply) = Choices::new(&req.wire, self.vault.as_ref(), hello);
+        self.choices = None;
+        let Ok((menu, reply)) = Choices::new(&req.wire, self.vault.as_ref(), hello) else {
+            return req.answer(json!({"error":"Cancelado"}));
+        };
         self.choices = Some(menu);
         req.answer(reply)
     }
@@ -298,7 +301,7 @@ mod tests {
         }
         v.commit(&path, data).unwrap();
         for i in 0..7 {
-            let (mut menu, result) = Choices::new(&wire(), Some(&v), true);
+            let (mut menu, result) = Choices::new(&wire(), Some(&v), true).unwrap();
             assert_eq!(result["accounts"].as_array().unwrap().len(), 1);
             for s in [
                 &id[..],
@@ -316,7 +319,7 @@ mod tests {
                 1 => pick.site.push_str(".evil.test"),
                 2 => pick.document.push('1'),
                 3 => menu.at -= Duration::from_secs(31),
-                4 => pick.code = uid(),
+                4 => pick.code = uid().unwrap(),
                 5 => v.commit(&path, v.data.clone()).unwrap(),
                 6 => pick.username_only = true,
                 _ => {}
@@ -328,7 +331,7 @@ mod tests {
                 assert!(found.is_err())
             }
         }
-        let (menu, locked) = Choices::new(&wire(), None, true);
+        let (menu, locked) = Choices::new(&wire(), None, true).unwrap();
         assert!(locked.get("accounts").is_none());
         let mut hello = wire();
         hello.op = Op::Hello;

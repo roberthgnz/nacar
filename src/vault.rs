@@ -5,7 +5,7 @@ use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
 };
 use protection::{Device, Layout, Protection};
-use rand::{RngCore, rngs::OsRng, seq::SliceRandom};
+use rand::{TryRng, rngs::SysRng};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -25,6 +25,7 @@ const IO: &str =
     "No se pudo leer o escribir la bóveda. Revisa los permisos y el espacio disponible.";
 const BAD: &str = "Clave incorrecta o archivo dañado. No se modificó ningún dato.";
 const CHANGED: &str = "La bóveda cambió en disco. Bloquéala y vuelve a abrirla.";
+const NO_RANDOM: &str = "Windows no pudo generar datos aleatorios seguros. Inténtalo de nuevo.";
 pub const MISSING: &str = "No se encontró el elemento.";
 pub(crate) type Key = Zeroizing<[u8; 32]>;
 
@@ -82,13 +83,21 @@ pub fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-pub(crate) fn random<const N: usize>() -> [u8; N] {
-    let mut b = [0; N];
-    OsRng.fill_bytes(&mut b);
-    b
+fn secure_fill(bytes: &mut [u8]) -> Res<()> {
+    SysRng.try_fill_bytes(bytes).map_err(|_| NO_RANDOM)
 }
-pub fn uid() -> String {
-    data_encoding::HEXLOWER.encode(&random::<16>())
+pub(crate) fn random_key() -> Res<Key> {
+    let mut key = Key::default();
+    secure_fill(&mut key[..])?;
+    Ok(key)
+}
+pub(crate) fn random<const N: usize>() -> Res<[u8; N]> {
+    let mut b = [0; N];
+    secure_fill(&mut b)?;
+    Ok(b)
+}
+pub fn uid() -> Res<String> {
+    Ok(data_encoding::HEXLOWER.encode(&random::<16>()?))
 }
 fn derive(pass: &str, salt: &[u8]) -> Res<Key> {
     let mut key = Zeroizing::new([0; 32]);
@@ -143,7 +152,7 @@ impl Vault {
         owner: Option<crate::google::Identity>,
     ) -> Res<Self> {
         valid_master(pass)?;
-        let salt = random();
+        let salt = random()?;
         let mut v = Self {
             key: derive(pass, &salt)?,
             salt,
@@ -166,7 +175,7 @@ impl Vault {
         let mut b =
             self.protection
                 .header(self.salt, data.owner.is_some(), !data.passkeys.is_empty())?;
-        let nonce = random::<24>();
+        let nonce = random::<24>()?;
         b.extend(nonce);
         let plain = Zeroizing::new(serde_json::to_vec(data).map_err(|_| IO)?);
         if plain.len() + b.len() + 16 > LIMIT {
@@ -309,7 +318,7 @@ impl Vault {
             return Ok(v);
         }
         let original = read(path)?;
-        let archive = path.with_file_name(format!("anterior-{}-{}.nacar", now(), uid()));
+        let archive = path.with_file_name(format!("anterior-{}-{}.nacar", now(), uid()?));
         atomic(&archive, &original, false)?;
         if read(path)? != original {
             return Err(CHANGED);
@@ -327,7 +336,7 @@ impl Vault {
     ) -> Res<()> {
         valid_master(new)?;
         let mut v = Self::authenticate(&self.verify(path)?, old, device)?;
-        v.salt = random();
+        v.salt = random()?;
         (v.protection, v.key) = Protection::configure(mode, new, &v.salt, device)?;
         let next = v.seal(&v.data)?;
         let verified = Self::decode(&next, v.key.clone(), Layout::parse(&next)?)?;
@@ -343,7 +352,7 @@ impl Vault {
         }
         valid_master(new)?;
         let mut v = Self::open(&self.verify(path)?, old)?;
-        v.salt = random();
+        v.salt = random()?;
         v.key = derive(new, &v.salt)?;
         v.commit(path, self.data.clone())?;
         *self = v;
@@ -508,7 +517,7 @@ impl Data {
         x.deleted = false;
         x.history.clear();
         if x.id.is_empty() {
-            x.id = uid();
+            x.id = uid()?;
             let id = x.id.clone();
             self.items.push(x);
             Ok(id)
@@ -611,33 +620,43 @@ impl Data {
     }
 }
 pub fn code(secret: &str, time: u64) -> Res<String> {
-    use hmac::{Hmac, Mac};
+    use hmac::{Hmac, KeyInit, Mac};
     let err = "La clave TOTP debe ser Base32 de al menos 16 símbolos.";
-    let s = Zeroizing::new(
+    let mut s = Zeroizing::new(
         secret
             .chars()
             .filter(|c| !c.is_whitespace() && *c != '-')
-            .collect::<String>()
-            .trim_end_matches('=')
-            .to_ascii_uppercase(),
+            .collect::<String>(),
     );
+    s.make_ascii_uppercase();
     let key = Zeroizing::new(
         data_encoding::BASE32_NOPAD
-            .decode(s.as_bytes())
+            .decode(s.trim_end_matches('=').as_bytes())
             .map_err(|_| err)?,
     );
     if key.len() < 10 {
         return Err(err);
     }
-    let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(&key).map_err(|_| err)?;
+    let mut mac = Hmac::<sha1::Sha1>::new_from_slice(&key).map_err(|_| err)?;
     mac.update(&(time / 30).to_be_bytes());
-    let b = mac.finalize().into_bytes();
+    let b: Zeroizing<[u8; 20]> = Zeroizing::new(mac.finalize().into_bytes().into());
     let j = (b[19] & 15) as usize;
     let n = u32::from_be_bytes(b[j..j + 4].try_into().unwrap()) & 0x7fff_ffff;
     Ok(format!("{:06}", n % 1_000_000))
 }
 pub fn generate(len: usize, digits: bool, symbols: bool, upper: bool) -> Res<String> {
-    if !(12..=96).contains(&len) {
+    generate_with(len, digits, symbols, upper, secure_fill)
+}
+
+fn generate_with(
+    len: usize,
+    digits: bool,
+    symbols: bool,
+    upper: bool,
+    mut fill: impl FnMut(&mut [u8]) -> Res<()>,
+) -> Res<String> {
+    const MAX_LEN: usize = 96;
+    if !(12..=MAX_LEN).contains(&len) {
         return Err("Longitud incorrecta.");
     }
     let mut sets = vec![&b"abcdefghijkmnpqrstuvwxyz"[..]];
@@ -651,14 +670,33 @@ pub fn generate(len: usize, digits: bool, symbols: bool, upper: bool) -> Res<Str
         sets.push(b"!#$%&()*+,-./:;<=>?@[]^_{}~")
     }
     let pool = sets.concat();
-    loop {
-        let out: Vec<u8> = (0..len)
-            .map(|_| *pool.choose(&mut OsRng).unwrap())
-            .collect();
-        if sets.iter().all(|set| out.iter().any(|c| set.contains(c))) {
-            return String::from_utf8(out).map_err(|_| IO);
+    // Only use complete multiples of the alphabet size, so every character
+    // has exactly the same number of possible input bytes.
+    let limit = 256 - 256 % pool.len();
+    let mut bytes = Zeroizing::new([0u8; 128]);
+    let mut candidate = Zeroizing::new([0u8; MAX_LEN]);
+    let mut used = 0;
+    // Bound retries even if the source keeps returning unusable bytes.
+    for _ in 0..128 {
+        fill(&mut bytes[..])?;
+        for &byte in bytes.iter() {
+            let index = usize::from(byte);
+            if index >= limit {
+                continue;
+            }
+            candidate[used] = pool[index % pool.len()];
+            used += 1;
+            if used == len {
+                let out = &candidate[..len];
+                // Retry the whole password to preserve uniformity among valid strings.
+                if sets.iter().all(|set| out.iter().any(|c| set.contains(c))) {
+                    return String::from_utf8(out.to_vec()).map_err(|_| IO);
+                }
+                used = 0;
+            }
         }
     }
+    Err(NO_RANDOM)
 }
 
 #[cfg(test)]
@@ -689,7 +727,7 @@ mod tests {
         let incompatible = v.seal(&data).unwrap();
         assert!(Vault::restore_checked(&path, &incompatible, PASS, None, true).is_err());
         assert_eq!(read(&path).unwrap(), original);
-        data.items[0].id = uid();
+        data.items[0].id = uid().unwrap();
         assert!(data.validate_loaded().is_ok());
         data.items.push(data.items[0].clone());
         assert!(data.validate_loaded().is_err());
@@ -775,28 +813,98 @@ mod tests {
         assert!(!i.matches("https://login.example.com"));
     }
     #[test]
-    fn otp_vector() {
+    fn totp_sha1_vectors_and_time_steps() {
+        // RFC 4226 Appendix D and RFC 6238 Appendix B, reduced to six digits.
+        let rfc_example = data_encoding::BASE32_NOPAD.encode(b"12345678901234567890");
+        for (time, expected) in [
+            (0, "755224"),
+            (29, "755224"),
+            (30, "287082"),
+            (59, "287082"),
+            (60, "359152"),
+            (1_111_111_109, "081804"),
+            (1_111_111_111, "050471"),
+            (1_234_567_890, "005924"),
+            (2_000_000_000, "279037"),
+            (20_000_000_000, "353130"),
+        ] {
+            assert_eq!(code(&rfc_example, time).unwrap(), expected, "time {time}");
+        }
+    }
+    #[test]
+    fn totp_accepts_formatted_base32_and_rejects_bad_keys() {
         assert_eq!(
-            code("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59).unwrap(),
+            code("gezdgnbv-gy3tqojq gezdgnbv-gy3tqojq", 59).unwrap(),
             "287082"
         );
-        assert!(code("AAAA", 0).is_err())
+        let padded = data_encoding::BASE32.encode(b"12345678901");
+        assert_eq!(
+            code(&padded, 30).unwrap(),
+            code(padded.trim_end_matches('='), 30).unwrap()
+        );
+        for invalid in ["", "AAAA", "GEZDGNBVGY3TQOJ!", "GEZDGNBV=GY3TQOJQ"] {
+            assert!(code(invalid, 0).is_err());
+        }
     }
     #[test]
     fn generator_classes() {
-        for _ in 0..50 {
-            let s = generate(24, true, true, true).unwrap();
-            assert_eq!(s.len(), 24);
-            assert!(s.contains(|c: char| c.is_ascii_digit()));
-            assert!(s.contains(|c: char| c.is_ascii_punctuation()));
-            assert!(s.contains(|c: char| c.is_ascii_uppercase()));
+        for mask in 0..8 {
+            let (digits, symbols, upper) = (mask & 1 != 0, mask & 2 != 0, mask & 4 != 0);
+            for len in [12, 24, 96] {
+                let s = generate(len, digits, symbols, upper).unwrap();
+                assert_eq!(s.len(), len);
+                assert!(s.contains(|c: char| c.is_ascii_lowercase()));
+                assert_eq!(s.contains(|c: char| c.is_ascii_digit()), digits);
+                assert_eq!(s.contains(|c: char| c.is_ascii_punctuation()), symbols);
+                assert_eq!(s.contains(|c: char| c.is_ascii_uppercase()), upper);
+            }
         }
-        assert!(generate(0, true, false, true).is_err());
-        assert!(
-            generate(96, false, false, false)
-                .unwrap()
-                .chars()
-                .all(|c| c.is_ascii_lowercase())
+        for len in [0, 11, 97, usize::MAX] {
+            assert!(generate(len, true, false, true).is_err());
+        }
+    }
+    #[test]
+    fn generator_discards_partial_ranges_and_incomplete_candidates() {
+        // For 24 letters the last 16 byte values would bias the first 16 letters.
+        let s = generate_with(24, false, false, false, |bytes| {
+            for (i, b) in bytes.iter_mut().enumerate() {
+                *b = (i as u8).wrapping_add(240);
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(s, "abcdefghijkmnpqrstuvwxyz");
+        let s = generate_with(12, true, false, false, |bytes| {
+            bytes.fill(0);
+            bytes[12..23].fill(1);
+            bytes[23] = 24;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(s, "bbbbbbbbbbb2");
+    }
+    #[test]
+    fn generator_fails_closed_on_unavailable_or_unusable_randomness() {
+        let mut calls = 0;
+        let result = generate_with(12, false, false, false, |bytes| {
+            calls += 1;
+            if calls == 1 {
+                bytes.fill(255);
+                bytes[..11].fill(1);
+                Ok(())
+            } else {
+                bytes.fill(0);
+                Err(NO_RANDOM)
+            }
+        });
+        assert_eq!(result, Err(NO_RANDOM));
+        assert_eq!(calls, 2);
+        assert_eq!(
+            generate_with(12, true, true, true, |bytes| {
+                bytes.fill(0);
+                Ok(())
+            }),
+            Err(NO_RANDOM)
         );
     }
     #[test]
@@ -824,6 +932,15 @@ mod tests {
         assert_eq!(rows[2].password, "a,b");
     }
 
+    #[test]
+    fn ids_preserve_the_128_bit_hex_format() {
+        let id = uid().unwrap();
+        assert_eq!(
+            data_encoding::HEXLOWER.decode(id.as_bytes()).unwrap().len(),
+            16
+        );
+        assert_ne!(id, uid().unwrap());
+    }
     #[test]
     fn csv_history() {
         let mut d = Data {

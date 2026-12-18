@@ -16,8 +16,8 @@ use zeroize::Zeroize;
 pub struct Usb(pub HWND, pub crate::Deadline);
 pub const RP: &str = "vault.nacar.invalid";
 const RP16: *const u16 = w!("vault.nacar.invalid");
-fn client(create: bool) -> (Vec<u8>, WEBAUTHN_CLIENT_DATA) {
-    let challenge = data_encoding::BASE64URL_NOPAD.encode(&random::<32>());
+fn client(create: bool) -> Res<(Vec<u8>, WEBAUTHN_CLIENT_DATA)> {
+    let challenge = data_encoding::BASE64URL_NOPAD.encode(&random::<32>()?);
     let mut json=serde_json::json!({"type":if create{"webauthn.create"}else{"webauthn.get"},"origin":format!("https://{RP}"),"challenge":challenge,"crossOrigin":false}).to_string().into_bytes();
     let data = WEBAUTHN_CLIENT_DATA {
         dwVersion: 1,
@@ -25,7 +25,7 @@ fn client(create: bool) -> (Vec<u8>, WEBAUTHN_CLIENT_DATA) {
         pbClientDataJSON: json.as_mut_ptr(),
         pwszHashAlgId: WEBAUTHN_HASH_ALGORITHM_SHA_256,
     };
-    (json, data)
+    Ok((json, data))
 }
 fn ids(list: &[&[u8]]) -> Vec<WEBAUTHN_CREDENTIAL> {
     list.iter()
@@ -91,7 +91,7 @@ impl Device for Usb {
             pwszName: w!("Nácar"),
             ..Default::default()
         };
-        let mut handle = random::<32>();
+        let mut handle = random::<32>()?;
         let label = if cfg!(test) {
             "Nacar-test".to_string()
         } else {
@@ -115,7 +115,7 @@ impl Device for Usb {
             cCredentialParameters: 1,
             pCredentialParameters: &mut alg,
         };
-        let (_json, cd) = client(true);
+        let (_json, cd) = client(true)?;
         let mut excluded = ids(exclude.as_slice());
         // Windows requires a discoverable credential to provision hmac-secret.
         let mut yes = 1i32;
@@ -183,7 +183,7 @@ impl Device for Usb {
         if !available() || allowed.is_empty() || allowed.len() > 2 {
             return Err(USB_ERROR);
         }
-        let (_json, cd) = client(false);
+        let (_json, cd) = client(false)?;
         let mut permitted = ids(allowed);
         let mut value = WEBAUTHN_HMAC_SECRET_SALT {
             cbFirst: 32,
@@ -247,6 +247,32 @@ impl Device for Usb {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn client_data_has_fresh_challenges_and_a_scoped_origin() {
+        let mut seen = std::collections::HashSet::new();
+        for create in [true, true, false, false] {
+            let (json, data) = client(create).unwrap();
+            assert_eq!(data.cbClientDataJSON as usize, json.len());
+            assert_eq!(data.pbClientDataJSON.cast_const(), json.as_ptr());
+            let body: serde_json::Value = serde_json::from_slice(&json).unwrap();
+            assert_eq!(body["origin"], format!("https://{RP}"));
+            assert_eq!(body["crossOrigin"], false);
+            assert_eq!(
+                body["type"],
+                if create {
+                    "webauthn.create"
+                } else {
+                    "webauthn.get"
+                }
+            );
+            let challenge = data_encoding::BASE64URL_NOPAD
+                .decode(body["challenge"].as_str().unwrap().as_bytes())
+                .unwrap();
+            assert_eq!(challenge.len(), 32);
+            assert!(seen.insert(challenge));
+        }
+    }
+
     #[test]
     #[ignore = "Interactive USB PRF test using a new resident test credential"]
     fn interactive_usb() {

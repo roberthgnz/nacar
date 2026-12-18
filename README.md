@@ -2,12 +2,16 @@
 
 A local password manager for Windows x64, written in Rust. Keep logins, private notes and cards in one encrypted file. Search it from the keyboard and approve browser autofill from the desktop.
 
-**[Windows beta](https://github.com/roberthgnz/nacar/releases/tag/v2.0.0-beta.3) · [Stable release](https://github.com/roberthgnz/nacar/releases/latest) · [Guía en español](docs/es.md) · [Security model](SECURITY.md) · [Contributing](CONTRIBUTING.md)**
+**[Windows beta](https://github.com/roberthgnz/nacar/releases/tag/v2.0.0-beta.4) · [Stable release](https://github.com/roberthgnz/nacar/releases/latest) · [Guía en español](docs/es.md) · [Security model](SECURITY.md) · [Contributing](CONTRIBUTING.md)**
 
 ![Nácar in dark mode with sample data, the folder tree, a sortable list and the selected login](docs/vault.png)
 
 > [!WARNING]
-> This version is **2.0.0-beta.3**. The beta is unsigned and has not had an independent security audit. Try it with fictional data, keep an independent backup and verify recovery before relying on it. There is no master password reset.
+> This version is **2.0.0-beta.4**. The beta is unsigned and has not had an independent security audit. Try it with fictional data, keep an independent backup and verify recovery before relying on it. There is no master password reset.
+
+## Updating from beta.3
+
+Back up the vault and check that you can restore it. Close Nácar, extract the complete ZIP into a new private folder, then open the new copy. If you use autofill, point the native connector and the unpacked extension at the new folder and reload your tabs. Beta.4 keeps the beta.3 file formats and TOTP settings. No USB key re-enrollment is needed for this update.
 
 ## Browser modes in this beta
 
@@ -27,14 +31,14 @@ Open **Settings → Access and passkeys** for session-only Windows Hello or a FI
 4. Save an encrypted backup from **Settings**. Test restoration with sample data before importing real entries. Restoring replaces the current vault and archives its previous encrypted file.
 5. For browser autofill, follow the [extension guide](docs/browser.md). The desktop vault works without the extension.
 
-For v2.0.0-beta.3, use PowerShell in your download folder to check the file.
+For v2.0.0-beta.4, use PowerShell in your download folder to check the file.
 
 ```powershell
-Get-FileHash .\Nacar-v2.0.0-beta.3-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Nacar-v2.0.0-beta.4-windows-x64.zip -Algorithm SHA256
 Get-Content .\SHA256SUMS.txt
 ```
 
-Verify the GitHub build attestation using a recent GitHub CLI with `gh attestation verify Nacar-v2.0.0-beta.3-windows-x64.zip --repo roberthgnz/nacar --source-ref refs/tags/v2.0.0-beta.3`. This verifies the GitHub workflow origin. Windows Authenticode signing is separate.
+Verify the GitHub build attestation using a recent GitHub CLI with `gh attestation verify Nacar-v2.0.0-beta.4-windows-x64.zip --repo roberthgnz/nacar --source-ref refs/tags/v2.0.0-beta.4`. This verifies the GitHub workflow origin. Windows Authenticode signing is separate.
 
 The checksum compares file contents. Both files come from GitHub and neither is digitally signed.
 
@@ -60,14 +64,14 @@ Use Windows x64, modern stable Rust with the MSVC toolchain, Visual Studio Build
 ```powershell
 git clone https://github.com/roberthgnz/nacar.git
 Set-Location nacar
-git switch --detach v2.0.0-beta.3
+git switch --detach v2.0.0-beta.4
 cargo test --locked --release
 cargo build --locked --release
 ```
 
 For a complete portable ZIP with the browser bridge, extension, licenses and SHA-256 checksum, use Python 3.11+ and run `python scripts/release.py`. Output goes into `dist/`. See [development and release checks](CONTRIBUTING.md).
 
-To package that ZIP without installing anything, run `.\scripts\msix.ps1` from Windows PowerShell with the Windows SDK installed. It calls MakeAppx, compares the payload, manifest and provider CLSID with the build, and writes versioned checksums. The beta package version is `1.99.0.3`, below the planned stable `2.0.0.0`. The development publisher is `CN=Nacar`. For a distribution build, supply `-Publisher` matching the actual signing certificate and follow [Microsoft's signing guidance](https://learn.microsoft.com/en-us/windows/msix/package/sign-msix-package-guide). Recompute checksums after signing. No signing material is included.
+To package that ZIP without installing anything, run `.\scripts\msix.ps1` from Windows PowerShell with the Windows SDK installed. It calls MakeAppx, compares the payload, manifest and provider CLSID with the build, and writes versioned checksums. The beta package version is `1.99.0.4`, below the planned stable `2.0.0.0`. The development publisher is `CN=Nacar`. For a distribution build, supply `-Publisher` matching the actual signing certificate and follow [Microsoft's signing guidance](https://learn.microsoft.com/en-us/windows/msix/package/sign-msix-package-guide). Recompute checksums after signing. No signing material is included.
 
 ## Design and limits
 
