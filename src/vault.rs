@@ -517,27 +517,26 @@ impl Data {
     }
 }
 pub fn code(secret: &str, time: u64) -> Res<String> {
-    use hmac::{Hmac, Mac};
+    use hmac::{Hmac, KeyInit, Mac};
     let err = "La clave TOTP debe ser Base32 de al menos 16 símbolos.";
-    let s = Zeroizing::new(
+    let mut s = Zeroizing::new(
         secret
             .chars()
             .filter(|c| !c.is_whitespace() && *c != '-')
-            .collect::<String>()
-            .trim_end_matches('=')
-            .to_ascii_uppercase(),
+            .collect::<String>(),
     );
+    s.make_ascii_uppercase();
     let key = Zeroizing::new(
         data_encoding::BASE32_NOPAD
-            .decode(s.as_bytes())
+            .decode(s.trim_end_matches('=').as_bytes())
             .map_err(|_| err)?,
     );
     if key.len() < 10 {
         return Err(err);
     }
-    let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(&key).map_err(|_| err)?;
+    let mut mac = Hmac::<sha1::Sha1>::new_from_slice(&key).map_err(|_| err)?;
     mac.update(&(time / 30).to_be_bytes());
-    let b = mac.finalize().into_bytes();
+    let b: Zeroizing<[u8; 20]> = Zeroizing::new(mac.finalize().into_bytes().into());
     let j = (b[19] & 15) as usize;
     let n = u32::from_be_bytes(b[j..j + 4].try_into().unwrap()) & 0x7fff_ffff;
     Ok(format!("{:06}", n % 1_000_000))
@@ -681,12 +680,38 @@ mod tests {
         assert!(!i.matches("https://login.example.com"));
     }
     #[test]
-    fn otp_vector() {
+    fn totp_sha1_vectors_and_time_steps() {
+        // RFC 4226 Appendix D and RFC 6238 Appendix B, reduced to six digits.
+        let rfc_example = data_encoding::BASE32_NOPAD.encode(b"12345678901234567890");
+        for (time, expected) in [
+            (0, "755224"),
+            (29, "755224"),
+            (30, "287082"),
+            (59, "287082"),
+            (60, "359152"),
+            (1_111_111_109, "081804"),
+            (1_111_111_111, "050471"),
+            (1_234_567_890, "005924"),
+            (2_000_000_000, "279037"),
+            (20_000_000_000, "353130"),
+        ] {
+            assert_eq!(code(&rfc_example, time).unwrap(), expected, "time {time}");
+        }
+    }
+    #[test]
+    fn totp_accepts_formatted_base32_and_rejects_bad_keys() {
         assert_eq!(
-            code("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", 59).unwrap(),
+            code("gezdgnbv-gy3tqojq gezdgnbv-gy3tqojq", 59).unwrap(),
             "287082"
         );
-        assert!(code("AAAA", 0).is_err())
+        let padded = data_encoding::BASE32.encode(b"12345678901");
+        assert_eq!(
+            code(&padded, 30).unwrap(),
+            code(padded.trim_end_matches('='), 30).unwrap()
+        );
+        for invalid in ["", "AAAA", "GEZDGNBVGY3TQOJ!", "GEZDGNBV=GY3TQOJQ"] {
+            assert!(code(invalid, 0).is_err());
+        }
     }
     #[test]
     fn generator_classes() {
