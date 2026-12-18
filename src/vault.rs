@@ -198,7 +198,8 @@ impl Vault {
                 )
                 .map_err(|_| BAD)?,
         );
-        let data: Data = serde_json::from_slice(&plain).map_err(|_| BAD)?;
+        let mut data: Data = serde_json::from_slice(&plain).map_err(|_| BAD)?;
+        data.validate_loaded()?;
         if data.owner.is_some() != b.starts_with(LINKED)
             || ![1, 2, 5, 10, 15, 30].contains(&data.minutes)
         {
@@ -323,6 +324,16 @@ pub fn origin(s: &str) -> Res<String> {
     Ok(u.origin().ascii_serialization())
 }
 impl Item {
+    /// The editor never needs previous passwords or internal state flags.
+    pub fn edit_fields(&self) -> Value {
+        json!({
+            "id":self.id, "kind":self.kind, "title":self.title,
+            "user":self.user, "password":self.password, "urls":self.urls,
+            "notes":self.notes, "tag":self.tag, "otp":self.otp,
+            "favorite":self.favorite
+        })
+    }
+
     pub fn matches(&self, site: &str) -> bool {
         self.kind == "login"
             && !self.deleted
@@ -363,6 +374,9 @@ impl Item {
                 urls.push(url)
             }
             self.urls = urls.join("\n");
+            if self.urls.len() > 8192 {
+                return Err("Revisa el título y la longitud de los campos.");
+            }
             if !self.otp.is_empty() {
                 code(&self.otp, now())?;
             }
@@ -375,6 +389,36 @@ impl Item {
     }
 }
 impl Data {
+    /// An authenticated file may come from another implementation. Check the
+    /// invariants relied on by the editor and IPC before returning any entry.
+    fn validate_loaded(&mut self) -> Res<()> {
+        let mut ids = std::collections::HashSet::with_capacity(self.items.len());
+        for item in &mut self.items {
+            if item.id.len() != 32
+                || !item
+                    .id
+                    .bytes()
+                    .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+                || item.history.len() > 5
+                || item.history.iter().any(|old| old.len() > 8192)
+                || (item.kind != "login" && !item.history.is_empty())
+                || item.urls.len() > 8192
+            {
+                return Err(BAD);
+            }
+            item.validate().map_err(|_| BAD)?;
+            if item.urls.len() > 8192 || !ids.insert(item.id.as_str()) {
+                return Err(BAD);
+            }
+        }
+        for name in &self.folders {
+            if name.is_empty() || folder_path(name).as_ref().ok() != Some(name) {
+                return Err(BAD);
+            }
+        }
+        Ok(())
+    }
+
     pub fn save(&mut self, mut x: Item) -> Res<String> {
         x.validate()?;
         self.add_folder(&x.tag)?;
@@ -529,6 +573,38 @@ mod tests {
     const PASS: &str = "sólo para prueba 3849";
     fn sample() -> Item {
         serde_json::from_value(json!({"title":"Prueba bancaria","kind":"login","password":"contraseña de ejemplo","user":"nadie@example.com","urls":"https://login.example.com/path"})).unwrap()
+    }
+    #[test]
+    fn editor_omits_password_history() {
+        let mut item = sample();
+        item.history.push("previous sample".into());
+        let reply = item.edit_fields();
+        assert!(reply.get("history").is_none());
+        assert_eq!(reply["title"], item.title);
+        assert_eq!(reply["password"], item.password);
+    }
+    #[test]
+    fn validate_restore_before_replacing_vault() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("vault");
+        let v = Vault::create(&path, PASS).unwrap();
+        let original = read(&path).unwrap();
+        let mut data = v.data.clone();
+        data.save(sample()).unwrap();
+        data.items[0].id = "invalid".into();
+        let incompatible = v.seal(&data).unwrap();
+        assert!(Vault::restore_checked(&path, &incompatible, PASS, None, true).is_err());
+        assert_eq!(read(&path).unwrap(), original);
+        data.items[0].id = uid();
+        assert!(data.validate_loaded().is_ok());
+        data.items.push(data.items[0].clone());
+        assert!(data.validate_loaded().is_err());
+        data.items.pop();
+        data.items[0].kind = "unknown".into();
+        assert!(data.validate_loaded().is_err());
+        data.items[0].kind = "login".into();
+        data.items[0].history = vec![String::new(); 6];
+        assert!(data.validate_loaded().is_err());
     }
     #[test]
     fn encrypted_roundtrip_and_tamper() {

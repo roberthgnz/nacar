@@ -207,7 +207,7 @@ impl App {
                     m["upper"] == true
                 )?));
             }
-            "edit" => return Ok(json!(v.item(id)?)),
+            "edit" => return Ok(v.item(id)?.edit_fields()),
             "secret" | "copy" => {
                 let x = v.item(id)?;
                 let s = Zeroizing::new(match strv(m, "field") {

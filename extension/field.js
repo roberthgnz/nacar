@@ -71,22 +71,15 @@
     move();
     if (delay) timer = setTimeout(() => host.remove(), delay);
   }
-  const safe = (f) => {
-    if (!f?.form) return true;
-    const form = f.form;
-    try {
-      return (
-        new URL(form.action, document.baseURI).origin === location.origin &&
-        (!form.hasAttribute("method") || form.method.toLowerCase() !== "get") &&
-        [...form.querySelectorAll("[formaction]")].every(
-          (b) =>
-            new URL(b.formAction, document.baseURI).origin === location.origin,
-        )
-      );
-    } catch {
-      return false;
-    }
-  };
+  const safe = (form) =>
+    nacarAllowsForm(
+      form,
+      document.querySelectorAll(
+        "button[formaction],input[formaction],button[formmethod],input[formmethod]",
+      ),
+      location.origin,
+      document.baseURI,
+    );
   function set(f, value) {
     Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
@@ -109,7 +102,14 @@
       .slice(0, p ? group.indexOf(p) : group.length)
       .reverse();
     const u = login(t) ? t : before.find(login) || before.find(user);
-    if (!safe(t) || !safe(p) || !safe(u)) {
+    const form = t.form;
+    const validTargets = () =>
+      t.isConnected &&
+      t.form === form &&
+      (!u || (user(u) && u.form === form)) &&
+      (!p || (password(p) && p.form === form)) &&
+      safe(form);
+    if (!validTargets()) {
       show(chrome.i18n.getMessage("unsafeForm"), 4100);
       return;
     }
@@ -127,14 +127,22 @@
         reply.origin !== location.origin ||
         location.href !== url ||
         document.visibilityState !== "visible" ||
-        (p && (!password(p) || !safe(p))) ||
-        (u && (!user(u) || !safe(u)))
+        !validTargets()
       ) {
         show(chrome.i18n.getMessage("pageChanged"), 3500);
         return;
       }
       if (u && reply.user) set(u, reply.user);
-      if (p && password(p) && safe(p) && location.href === url) {
+      if (
+        p &&
+        (!validTargets() ||
+          location.href !== url ||
+          document.visibilityState !== "visible")
+      ) {
+        show(chrome.i18n.getMessage("pageChanged"), 3500);
+        return;
+      }
+      if (p) {
         set(p, reply.password);
         show(chrome.i18n.getMessage("filled"), 1600);
       } else show(chrome.i18n.getMessage("usernameFilled"), 2500);

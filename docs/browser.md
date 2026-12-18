@@ -7,6 +7,8 @@ The optional Manifest V3 extension runs in the top-level document of HTTPS pages
 3. Reload an HTTPS login page. Focus a login field and click Nácar, use the toolbar action, or press **Alt+Shift+K** if available.
 4. Read the origin displayed in the desktop app. Confirm only the expected site and account. A site with access to the filled field can read the value. The extension does not submit the form.
 
+Use a signed, standard Windows installation of Chrome, Edge or Brave. The bridge checks the executable location and asks Windows to verify its signature using cached trust information. Portable and unsigned browsers are unsupported. For a form, the extension requires explicit POST and matching same-origin destinations, including submit button overrides. Script-only inputs have no native form action. A site can always read its own inputs.
+
 A saved URL for `https://www.facebook.com` does not match `https://facebook.com`. Add both only when you trust both. Matching uses scheme, host and effective port. Paths are not security boundaries. Frames, registration fields and forms known to send to another origin are excluded. Some sites use custom controls and may require manual copying.
 
 ## Maintenance
