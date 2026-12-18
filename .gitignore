@@ -1,0 +1,45 @@
+# Local builds and tooling
+/target/
+/dist/
+**/node_modules/
+/google-ui/bundle.js
+/.idea/
+/.vscode/
+*.pdb
+*.exe
+*.dll
+*.zip
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+__pycache__/
+
+# Local data and browser profiles
+*.nacar
+*.csv
+*.kdbx
+*.keyx
+sesion.lock
+nacar.host.json
+preferences.json
+/Vista/
+/testbed/
+*.har
+*.dmp
+
+# Deployment configuration and credentials
+.env
+.env.*
+.firebaserc
+.firebase/
+firebase-public.json
+firebase.local.json
+*service-account*.json
+*firebase-adminsdk*.json
+application_default_credentials.json
+*.pem
+*.p12
+*.pfx
+*.key
+*.jks

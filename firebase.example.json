@@ -1,0 +1,6 @@
+{
+  "projectId": "nacar-example",
+  "authDomain": "nacar-example.firebaseapp.com",
+  "appId": "REPLACE_WITH_PUBLIC_WEB_APP_ID",
+  "apiKey": "REPLACE_WITH_PUBLIC_FIREBASE_WEB_API_KEY"
+}

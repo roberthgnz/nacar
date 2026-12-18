@@ -1,0 +1,56 @@
+name: Windows
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "24"
+      - name: Install stable Rust with lint and formatting tools
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
+      - name: Check extension and embedded scripts
+        run: |
+          node --check ui/app.js
+          node --check extension/field.js
+          node --check extension/worker.js
+          python scripts/check_source.py
+      - name: Test and package the local edition
+        run: python scripts/release.py
+        env:
+          RUSTUP_TOOLCHAIN: stable
+      - name: Bundle optional Google auth with sample settings
+        working-directory: google-ui
+        run: |
+          npm ci --ignore-scripts --no-fund --no-audit
+          if ($LASTEXITCODE) { exit 1 }
+          node build.cjs
+          if ($LASTEXITCODE) { exit 1 }
+          Copy-Item ../firebase.example.json ../firebase.local.json
+      - name: Test the optional provider offline
+        env:
+          RUSTUP_TOOLCHAIN: stable
+        run: |
+          cargo clippy --locked --release --all-targets --features google -- -D warnings
+          if ($LASTEXITCODE) { exit 1 }
+          cargo test --locked --release --features google

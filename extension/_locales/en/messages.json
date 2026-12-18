@@ -1,0 +1,56 @@
+{
+  "extensionName": {
+    "message": "Nácar · Autofill"
+  },
+  "extensionDescription": {
+    "message": "Choose an account in Nácar for the current HTTPS website."
+  },
+  "actionTitle": {
+    "message": "Choose an account in Nácar"
+  },
+  "shortcutTip": {
+    "message": "Choose an account in Nácar · Alt + Shift + K"
+  },
+  "missingField": {
+    "message": "No supported login field found."
+  },
+  "unsafeForm": {
+    "message": "The form is unsafe or points to another website."
+  },
+  "choose": {
+    "message": "Choose your account in Nácar…"
+  },
+  "pageChanged": {
+    "message": "The page changed. Try again."
+  },
+  "filled": {
+    "message": "Login filled"
+  },
+  "usernameFilled": {
+    "message": "Username filled. Continue on the page."
+  },
+  "reload": {
+    "message": "Reload the page and check the extension."
+  },
+  "originChanged": {
+    "message": "The origin changed."
+  },
+  "checkConnector": {
+    "message": "Check the connector in Nácar → Browser."
+  },
+  "loadHttps": {
+    "message": "Open an HTTPS form and reload the page."
+  },
+  "canceled": {
+    "message": "Canceled"
+  },
+  "verificationFailed": {
+    "message": "Browser not verified."
+  },
+  "openApp": {
+    "message": "Open the Nácar desktop app and try again."
+  },
+  "enableConnector": {
+    "message": "Enable the Nácar integration and close any previous requests."
+  }
+}

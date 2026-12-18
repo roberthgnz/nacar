@@ -1,0 +1,56 @@
+{
+  "extensionName": {
+    "message": "Nácar · Autocompletar"
+  },
+  "extensionDescription": {
+    "message": "Elige en Nácar una cuenta para el sitio HTTPS que tienes abierto."
+  },
+  "actionTitle": {
+    "message": "Elegir cuenta en Nácar"
+  },
+  "shortcutTip": {
+    "message": "Elegir cuenta en Nácar · Alt + Mayús + K"
+  },
+  "missingField": {
+    "message": "No hay un campo de acceso compatible."
+  },
+  "unsafeForm": {
+    "message": "Formulario no seguro o dirigido a otro sitio."
+  },
+  "choose": {
+    "message": "Elige tu cuenta en Nácar…"
+  },
+  "pageChanged": {
+    "message": "La página cambió. Vuelve a intentarlo."
+  },
+  "filled": {
+    "message": "Cuenta completada"
+  },
+  "usernameFilled": {
+    "message": "Usuario completado. Continúa en la página."
+  },
+  "reload": {
+    "message": "Recarga la página y comprueba la extensión."
+  },
+  "originChanged": {
+    "message": "El origen ha cambiado."
+  },
+  "checkConnector": {
+    "message": "Comprueba el conector en Nácar → Navegador."
+  },
+  "loadHttps": {
+    "message": "Abre un formulario HTTPS y recarga la página."
+  },
+  "canceled": {
+    "message": "Cancelado"
+  },
+  "verificationFailed": {
+    "message": "Navegador sin verificar."
+  },
+  "openApp": {
+    "message": "Abre la app de escritorio de Nácar e inténtalo de nuevo."
+  },
+  "enableConnector": {
+    "message": "Activa la integración de Nácar y cierra las solicitudes anteriores."
+  }
+}
